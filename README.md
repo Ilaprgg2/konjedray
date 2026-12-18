@@ -1,0 +1,56 @@
+<div align="center">
+
+# Konjed Ray
+
+A beautiful Xray VPN client for Android.
+
+**[Download the latest version](https://github.com/Ilaprgg2/konjedray/releases/latest)** · [Telegram](https://t.me/vpnizen)
+
+![Konjed Ray in six of its themes](docs/screenshots.png)
+
+</div>
+
+## Features
+
+- **Every Xray share link:** VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, SOCKS and HTTP, with raw/TCP, WebSocket, HTTPUpgrade, gRPC, XHTTP and mKCP, over TLS or REALITY
+- **Subscriptions**, clipboard import, QR codes, or a full JSON config of your own
+- **Response-time test** for every server: pull the list down to test them all
+- **Share over hotspot:** other devices on your hotspot or Wi-Fi can use the VPN through a proxy
+- Chains of up to 5 servers, a DNS leak guard, picking which apps use the VPN, and a Quick Settings tile
+- Many color themes, lots of animation, and Konjed the cockatiel 🐦
+- English, Persian, Russian and Chinese
+
+## Which file do I download?
+
+Every release has two APKs:
+
+| File | For |
+| --- | --- |
+| `…-arm64-v8a.apk` | Almost every phone from the last ~8 years. Pick this if you're not sure. |
+| `…-armeabi-v7a.apk` | Older or low-end phones with a 32-bit processor. |
+
+Needs Android 8.0 or newer.
+
+## How it's built
+
+A new release is built automatically by GitHub Actions on every push to `main` (see `.github/workflows/build.yml`):
+
+1. `scripts/build-native.sh` builds the core: [Xray-core](https://github.com/XTLS/Xray-core) (via the Go wrapper in `libkray/` and gomobile), Xray 26.2.6 as a separate program for older servers, and [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) for the VPN tunnel.
+2. Gradle builds and signs one APK per processor type.
+3. Both APKs are published as a release.
+
+The signing key is never stored in the repo. GitHub Actions reads it from the repository's secrets: `KEYSTORE_BASE64` (the keystore file, base64), `KEYSTORE_PASSWORD`, and optionally `KEY_ALIAS` and `KEY_PASSWORD`.
+
+To build it yourself, you need JDK 21, Go 1.27, the Android SDK and NDK 30.0.16248370:
+
+```sh
+export ANDROID_HOME=… ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370
+bash scripts/build-native.sh
+./gradlew :app:assembleRelease   # signing: put konjedray.jks + keystore.properties in the project folder
+```
+
+<div align="center">
+
+Made with ❤️ using Claude
+
+</div>

@@ -1,0 +1,15 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+# signing key: never in the repo (GitHub Actions gets it from secrets)
+*.jks
+*.keystore
+keystore.properties
+# built by scripts/build-native.sh
+/ext
+/xray
+app/libs/
+app/src/main/jniLibs/

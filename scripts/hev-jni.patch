@@ -1,0 +1,67 @@
+--- /tmp/hev-jni.orig.c	2026-12-15 04:41:36.172635298 +0330
++++ hev-jni.c	2026-12-15 04:41:36.201497183 +0330
+@@ -47,14 +47,16 @@
+ static pthread_mutex_t mutex;
+ static pthread_key_t current_jni_env;
+ 
+-static void native_start_service (JNIEnv *env, jobject thiz, jstring conig_path,
+-                                  jint fd);
++static jboolean native_start_service (JNIEnv *env, jobject thiz,
++                                      jstring conig_path, jint fd);
++static jboolean native_is_running (JNIEnv *env, jobject thiz);
+ static void native_stop_service (JNIEnv *env, jobject thiz);
+ static jlongArray native_get_stats (JNIEnv *env, jobject thiz);
+ 
+ static JNINativeMethod native_methods[] = {
+-    { "TProxyStartService", "(Ljava/lang/String;I)V",
++    { "TProxyStartService", "(Ljava/lang/String;I)Z",
+       (void *)native_start_service },
++    { "TProxyIsRunning", "()Z", (void *)native_is_running },
+     { "TProxyStopService", "()V", (void *)native_stop_service },
+     { "TProxyGetStats", "()[J", (void *)native_get_stats },
+ };
+@@ -100,7 +102,17 @@
+     return NULL;
+ }
+ 
+-static void
++static jboolean
++native_is_running (JNIEnv *env, jobject thiz)
++{
++    jboolean r;
++    pthread_mutex_lock (&mutex);
++    r = work_thread ? JNI_TRUE : JNI_FALSE;
++    pthread_mutex_unlock (&mutex);
++    return r;
++}
++
++static jboolean
+ native_start_service (JNIEnv *env, jobject thiz, jstring config_path, jint fd)
+ {
+     const jbyte *bytes;
+@@ -109,7 +121,7 @@
+     pthread_mutex_lock (&mutex);
+     if (work_thread) {
+         pthread_mutex_unlock (&mutex);
+-        return;
++        return JNI_TRUE;
+     }
+ 
+     tdata = malloc (sizeof (ThreadData));
+@@ -119,8 +131,15 @@
+     tdata->path = strdup ((const char *)bytes);
+     (*env)->ReleaseStringUTFChars (env, config_path, (const char *)bytes);
+ 
+-    pthread_create (&work_thread, NULL, thread_handler, tdata);
++    if (pthread_create (&work_thread, NULL, thread_handler, tdata) != 0) {
++        work_thread = 0;
++        free (tdata->path);
++        free (tdata);
++        pthread_mutex_unlock (&mutex);
++        return JNI_FALSE;
++    }
+     pthread_mutex_unlock (&mutex);
++    return JNI_TRUE;
+ }
+ 
+ static void

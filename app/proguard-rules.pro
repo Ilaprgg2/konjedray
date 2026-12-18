@@ -1,0 +1,7 @@
+-keep class go.** { *; }
+-keep class com.konjed.ray.go.** { *; }
+-keep class com.konjed.ray.core.TProxy { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-dontwarn go.**
+-dontwarn com.caverock.**
+-keep class com.caverock.androidsvg.** { *; }
