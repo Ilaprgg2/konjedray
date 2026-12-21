@@ -17,7 +17,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
@@ -339,14 +338,9 @@ object Repository {
 
     suspend fun refreshSubscription(sub: Subscription): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(sub.url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000; readTimeout = 20000
-                setRequestProperty("User-Agent", "v2rayNG/1.10 KonjedRay")
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val title = titleFrom(conn.getHeaderField("profile-title"), body)
-            val usage = usageFrom(conn.getHeaderField("subscription-userinfo"))
-            val (parsed, _) = LinkParser.parseMany(body)
+            val (response, parsed) = SubscriptionLoader.load(URL(sub.url))
+            val title = titleFrom(response.title, response.body)
+            val usage = usageFrom(response.usage)
             if (parsed.isEmpty()) error(t("No servers found in subscription"))
             val old = _store.value.profiles.filter { it.subId == sub.id }
             val profiles = mergeSub(old, parsed, sub.id)
