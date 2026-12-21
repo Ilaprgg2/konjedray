@@ -1,0 +1,26 @@
+name: Verify mobile download
+on:
+  push:
+    branches: [build/check-mobile-download]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check anonymous ZIP and APK signature
+        run: |
+          set -eu
+          for suffix in actions/runs/50915834879/KonjedRay-arm64.zip actions/artifacts/17487518705.zip; do
+            echo "Checking $suffix"
+            if curl -A 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' -fsSL --max-time 60 --proto '=https' -w 'HTTP %{http_code} bytes %{size_download}\n' "https://nightly.link/Ilaprgg2/konjedray/$suffix" -o test.zip && echo "69a06988eadfb19369a68f432d793c1f4d980ab965048ce8b588055f13049c39  test.zip" | sha256sum -c -; then
+              echo "Verified $suffix"
+              unzip -l test.zip
+              unzip -p test.zip '*.apk' > test.apk
+              sha256sum test.apk
+              signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+              "$signer" verify --verbose test.apk
+              exit 0
+            fi
+          done
+          exit 1
