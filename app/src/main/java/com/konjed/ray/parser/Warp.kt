@@ -38,7 +38,7 @@ fun ServerConfig.toggleWarp(on: Boolean): ServerConfig =
     if (on) copy(warpEnabled = true, host = host.ifBlank { "162.159.198.2" },
         sni = sni.ifBlank { WARP_SNI }, user = "", secret = "", ech = "", pcs = "", insecure = false,
         hostHdr = "cloudflareaccess.com", path = "/", alpn = alpn.ifBlank { "h2" })
-    else copy(warpEnabled = false, hostHdr = "", path = "", sni = if (sni == WARP_SNI) "" else sni)
+    else copy(warpEnabled = false, warpPrivate = "", warpPublic = "", warpV4 = "", warpV6 = "", hostHdr = "", path = "", sni = if (sni == WARP_SNI) "" else sni)
 
 fun ServerConfig.importUsque(raw: String): ServerConfig {
     require(proto == "masque" && raw.length in 1..65536) { "Copy a Usque config.json first" }
@@ -83,10 +83,11 @@ internal fun ServerConfig.warpOptions(): String {
 
 // Keep unfamiliar advanced configurations intact in the raw JSON editor.
 internal fun ServerConfig.expandWarp(): ServerConfig {
+    if (proto != "masque" || warpEnabled || masqueOptions.isBlank()) return this
     val options = runCatching { Json.parseToJsonElement(masqueOptions).jsonObject }.getOrNull() ?: return this
     val warp = options["warp"] as? JsonObject ?: return this
     if (warp.keys.any { it !in setOf("privateKey", "publicKey", "address") }) return this
-    val ips = (warp["address"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: return this
+    val ips = (warp["address"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull ?: return this } ?: return this
     val v4 = ips.filterNot { ':' in it }
     val v6 = ips.filter { ':' in it }
     if (v4.size > 1 || v6.size > 1) return this

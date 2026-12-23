@@ -119,6 +119,7 @@ import com.konjed.ray.data.Repository
 import com.konjed.ray.data.Subscription
 import com.konjed.ray.parser.ServerConfig
 import com.konjed.ray.parser.importUsque
+import com.konjed.ray.parser.expandWarp
 import com.konjed.ray.ui.AppViewModel
 import com.konjed.ray.ui.Field
 import com.konjed.ray.ui.FieldOptions
@@ -379,7 +380,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
     val h = rememberHaptics()
     val scope = rememberCoroutineScope()
     val adding = base == null
-    var cfg by remember { mutableStateOf(initial) }
+    var cfg by remember { mutableStateOf(initial.expandWarp()) }
     var openKey by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }

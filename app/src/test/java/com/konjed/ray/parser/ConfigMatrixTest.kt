@@ -42,7 +42,10 @@ class ConfigMatrixTest {
             val opts = out.getValue("streamSettings").jsonObject.getValue("masqueSettings").jsonObject
             check("warp" in opts && "headers" in opts && "user" !in opts)
             check(out == LinkParser.parse(restored.toLink()).outbound)
-            check(priv !in restored.toggleWarp(false).toLink())
+            val disabled = restored.toggleWarp(false)
+            check(priv !in disabled.toLink() && disabled.warpPrivate.isEmpty())
+            val legacy = base.copy(user = "", secret = "", masqueOptions = cfg.warpOptions())
+            check(legacy.expandWarp().warpPrivate == priv)
             check(runCatching { base.importUsque(raw.replace(priv, "bad")) }.isFailure)
             check(runCatching { base.importUsque(raw.replace("172.16.0.2", "999.1.1.1")) }.isFailure)
         }
