@@ -4,17 +4,17 @@
 
 A beautiful Xray VPN client for Android.
 
-**[Download 1.1 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
+**[Download 1.2 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
 
 ![Konjed Ray in six of its themes](docs/screenshots.png)
 
 </div>
 
-## 1.1 beta
+## 1.2 beta
 
 Choose **Newest** in core settings for Xray 26.12.22. The older core remains at 26.2.6.
 
-- **MASQUE** uses TLS. Select HTTP/3 or HTTP/2, enter your endpoint and credentials, and optionally set the path, host, SNI and DNS addresses. The optional JSON field accepts `headers`, `xmux` and `warp`. Leave username and password empty when using WARP.
+- **MASQUE** uses TLS. Select HTTP/3 or HTTP/2, enter your endpoint and credentials, and optionally set the path, host, SNI and DNS addresses. For **Cloudflare WARP**, select your HTTP version, enable the switch and paste a local Usque config using **Import Usque JSON from clipboard**, or enter both keys and the assigned tunnel addresses manually. Check the endpoint before saving. The importer ignores the account ID and access token. Clear your clipboard after import. Advanced JSON still supports headers and xmux.
 - **VLESS → XDrive** requires a VLESS encryption value from the server. Paste the contents of the server-provided client `xdriveSettings` object into the JSON field. The editor accepts `s3`, `google-drive` and `template`. Use a dedicated storage account with limited access. For S3 and Google Drive, enter the storage front address and port supplied by the operator. Xray uses them to reach storage.
 - Konjed Ray links use `masque://user:password@host:443?alpn=h3` and VLESS links with `type=xdrive` and URL-encoded `xdriveSettings`. Other clients may use different formats. Links and QR codes contain credentials, including any storage secrets. Share privately.
 

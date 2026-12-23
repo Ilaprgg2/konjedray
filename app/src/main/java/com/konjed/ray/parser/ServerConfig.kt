@@ -52,6 +52,11 @@ data class ServerConfig(
     val obfsPass: String = "",
     val hop: String = "",
     val driveSettings: String = "",
+    val warpEnabled: Boolean = false,
+    val warpPrivate: String = "",
+    val warpPublic: String = "",
+    val warpV4: String = "",
+    val warpV6: String = "",
     val masqueOptions: String = "",
     val remoteDNS: String = "",
     val wgPub: String = "",
@@ -156,7 +161,7 @@ data class ServerConfig(
             if (hostHdr.isNotBlank()) p["host"] = hostHdr
             if (path.isNotBlank()) p["path"] = path
             if (remoteDNS.isNotBlank()) p["remoteDNS"] = remoteDNS
-            if (masqueOptions.isNotBlank()) p["extra"] = masqueOptions
+            warpOptions().takeIf { it.isNotBlank() }?.let { p["extra"] = it }
             val auth = if (user.isEmpty() && secret.isEmpty()) "" else "${enc(user)}:${enc(secret)}@"
             "masque://$auth${hostPort()}${query(p)}${frag()}"
         }
@@ -198,6 +203,7 @@ data class ServerConfig(
         port.trim().toIntOrNull()?.let { it in 1..65535 } != true -> "Port must be 1–65535"
         proto in listOf("vless", "vmess") && secret.isBlank() -> "UUID is empty"
         proto in listOf("trojan", "shadowsocks", "hysteria2") && secret.isBlank() -> "Password is empty"
+        proto == "masque" && warpEnabled -> runCatching { warpOptions() }.exceptionOrNull()?.message
         proto == "wireguard" && (secret.isBlank() || wgPub.isBlank()) -> "Private key and peer public key are needed"
         streamy && proto != "shadowsocks" && sec == "reality" && pbk.isBlank() -> "REALITY needs a public key"
         else -> null
@@ -302,7 +308,7 @@ data class ServerConfig(
                         secret = LinkParser.percentDecode(auth.substringAfter(':', "")),
                         remoteDNS = p["remoteDNS"].orEmpty(), masqueOptions = p["extra"].orEmpty())
                         .withStream(p + ("type" to "raw"), "tls")
-                        .copy(path = p["path"] ?: LinkParser.percentDecode(u.path), alpn = p["alpn"] ?: "h3")
+                        .copy(path = p["path"] ?: LinkParser.percentDecode(u.path), alpn = p["alpn"] ?: "h3").expandWarp()
                 }
                 "hysteria2", "hy2" -> {
                     val u = LinkParser.parseUrl(l)

@@ -118,6 +118,7 @@ import com.konjed.ray.data.Profile
 import com.konjed.ray.data.Repository
 import com.konjed.ray.data.Subscription
 import com.konjed.ray.parser.ServerConfig
+import com.konjed.ray.parser.importUsque
 import com.konjed.ray.ui.AppViewModel
 import com.konjed.ray.ui.Field
 import com.konjed.ray.ui.FieldOptions
@@ -184,11 +185,11 @@ fun KonjedDialog(onDismiss: () -> Unit) {
 
 const val GITHUB_URL = "https://github.com/Ilaprgg2/konjedray"
 
-/** The app's version name, as installed ("1.1-beta"). */
+/** The app's version name, as installed ("1.2-beta"). */
 @Composable
 internal fun appVersion(): String {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.1-beta" }
+    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.2-beta" }
 }
 
 /** Under Konjed: made with love, the version, and where to get updates. */
@@ -383,6 +384,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val fields = schema(cfg, adding)
+    val pasteboard = LocalClipboardManager.current
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().imePadding().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
@@ -420,7 +422,27 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                                 is Field.Select -> Dropdown(f.label, cfg.get(f.key), f.options, openKey == f.key, h,
                                     onToggle = { openKey = if (openKey == f.key) null else f.key },
                                     onPick = { cfg = cfg.with(f.key, it); openKey = null; error = null })
-                                is Field.Toggle -> Toggle(f.label, cfg.get(f.key) == "true", h, f.hint) { cfg = cfg.with(f.key, (cfg.get(f.key) != "true").toString()) }
+                                is Field.Toggle -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Toggle(f.label, cfg.get(f.key) == "true", h, f.hint) {
+                                        cfg = cfg.with(f.key, (cfg.get(f.key) != "true").toString())
+                                        error = null
+                                    }
+                                    if (f.key == "warpEnabled" && cfg.warpEnabled) {
+                                        SoftButton("Import Usque JSON from clipboard", Modifier.fillMaxWidth()) {
+                                            try {
+                                                cfg = cfg.importUsque(pasteboard.getText()?.text.orEmpty())
+                                                error = null
+                                                h.success()
+                                            } catch (e: IllegalArgumentException) {
+                                                error = e.message
+                                                h.error()
+                                            } catch (_: Exception) {
+                                                error = "Could not read Usque JSON"
+                                                h.error()
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -430,6 +452,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                     SoftButton(t("Cancel"), Modifier.weight(1f)) { h.tap(); onDismiss() }
                     SoftButton(if (saving) t("Checking…") else t("Save"), Modifier.weight(1f), filled = true) {
                         if (saving) return@SoftButton
+                        cfg.problem()?.let { error = it; return@SoftButton }
                         saving = true
                         scope.launch {
                             val err = vm.save(cfg.copy(title = cfg.title.ifBlank { cfg.host }), base)

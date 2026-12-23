@@ -19,6 +19,35 @@ import java.io.File
  * real xray binaries ("xray run -test").
  */
 class ConfigMatrixTest {
+    @Test fun usqueRoundTrip() {
+        val keys = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val encoder = java.util.Base64.getEncoder()
+        val priv = encoder.encodeToString(keys.private.encoded)
+        val pub = encoder.encodeToString(keys.public.encoded)
+        val raw = """{"private_key":"$priv","endpoint_pub_key":"-----BEGIN PUBLIC KEY-----\n$pub\n-----END PUBLIC KEY-----",
+            "endpoint_v4":"192.0.2.1","endpoint_h2_v4":"192.0.2.2","access_token":"discard-me","id":"unused-id",
+            "ipv4":"172.16.0.2","ipv6":"2001:db8::1"}"""
+        for (mode in listOf("h2", "h3")) {
+            val base = ServerConfig(proto = "masque", alpn = mode, user = "test", secret = "test",
+                masqueOptions = """{"headers":{"X-Test":"ok"}}""")
+            val cfg = base.importUsque(raw)
+            check(cfg.problem() == null && cfg.user.isEmpty() && cfg.secret.isEmpty())
+            check(cfg.host == if (mode == "h2") "192.0.2.2" else "192.0.2.1")
+            val link = cfg.toLink()
+            check("discard-me" !in link && "unused-id" !in link)
+            val restored = ServerConfig.fromLink(link)
+            check(restored.warpEnabled && restored.warpPrivate == priv && restored.warpPublic == pub)
+            check(restored.warpV4 == "172.16.0.2/32" && restored.warpV6 == "2001:db8::1/128")
+            val out = LinkParser.parse(link).outbound
+            val opts = out.getValue("streamSettings").jsonObject.getValue("masqueSettings").jsonObject
+            check("warp" in opts && "headers" in opts && "user" !in opts)
+            check(out == LinkParser.parse(restored.toLink()).outbound)
+            check(priv !in restored.toggleWarp(false).toLink())
+            check(runCatching { base.importUsque(raw.replace(priv, "bad")) }.isFailure)
+            check(runCatching { base.importUsque(raw.replace("172.16.0.2", "999.1.1.1")) }.isFailure)
+        }
+    }
+
     private val links = mapOf(
         "user" to "vless://3f6e2a1c-8b4d-4e7a-9c2f-5d1b0a6e7c84@de.example.com:443?security=reality&encryption=none&pbk=4A1NeZ8ui61tzgHhhyTzR-sRekoojRE2WZQCMCyQMR4&headerType=&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=yahoo.com&sid=a1b2c3d4e5f60718#%F0%9F%87%A9%F0%9F%87%AA%20Konjed%C2%B2",
         "xhttp" to "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?encryption=none&security=tls&sni=a.example.com&alpn=h2&fp=firefox&type=xhttp&host=a.example.com&path=%2Fxh&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%7D#xhttp",

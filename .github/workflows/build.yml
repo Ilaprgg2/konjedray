@@ -68,19 +68,20 @@ jobs:
           rm -f "$RUNNER_TEMP/konjedray.jks"
           mkdir -p out
           for abi in arm64-v8a armeabi-v7a; do
-            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.1-beta-build$BUILD_NUMBER-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.2-beta-build$BUILD_NUMBER-$abi.apk"
           done
           ls -la out
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1-beta.${{ github.run_number }}
-          name: Konjed Ray 1.1 beta (build ${{ github.run_number }})
+          tag_name: v1.2-beta.${{ github.run_number }}
+          name: Konjed Ray 1.2 beta (build ${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: false
           body: |
+            MASQUE now includes Cloudflare WARP fields and Usque clipboard import.
             Select **Newest** for Xray 26.12.22, MASQUE and VLESS XDrive.
 
             **Which file do I need?**

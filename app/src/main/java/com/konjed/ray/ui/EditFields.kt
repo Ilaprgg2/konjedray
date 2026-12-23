@@ -1,6 +1,7 @@
 package com.konjed.ray.ui
 
 import com.konjed.ray.parser.ServerConfig
+import com.konjed.ray.parser.toggleWarp
 
 /** One row of the edit form. */
 sealed interface Field {
@@ -49,12 +50,20 @@ fun schema(d: ServerConfig, adding: Boolean): List<Field> {
         "socks", "http" -> { t("user", t("USERNAME"), ph = "optional"); t("secret", t("PASSWORD"), ph = "optional") }
         "masque" -> {
             f += Field.Section("MASQUE · Newest")
-            t("user", t("USERNAME"), ph = "optional")
-            t("secret", t("PASSWORD"), ph = "optional")
+            f += Field.Toggle("warpEnabled", "Cloudflare WARP", "Use a registered WARP device")
+            if (d.warpEnabled) {
+                t("warpPrivate", "WARP PRIVATE KEY", mono = true)
+                t("warpPublic", "ENDPOINT PUBLIC KEY", mono = true)
+                t("warpV4", "TUNNEL IPv4", ph = "172.16.0.2/32")
+                t("warpV6", "TUNNEL IPv6", ph = "optional, /128")
+            } else {
+                t("user", t("USERNAME"), ph = "optional")
+                t("secret", t("PASSWORD"), ph = "optional")
+            }
             t("hostHdr", t("HOST"), ph = "optional")
             t("path", t("PATH"), ph = "optional")
             t("remoteDNS", "REMOTE DNS", ph = "1.1.1.1, 9.9.9.9")
-            t("masqueOptions", "HEADERS / WARP / XMUX (JSON)", mono = true, ph = "{ }")
+            t("masqueOptions", if (d.warpEnabled) "HEADERS / XMUX (JSON)" else "HEADERS / WARP / XMUX (JSON)", mono = true, ph = "{ }")
         }
         "hysteria2" -> {
             t("secret", t("AUTH PASSWORD")); s("obfs", t("OBFUSCATION"), FieldOptions.obfs)
@@ -67,7 +76,7 @@ fun schema(d: ServerConfig, adding: Boolean): List<Field> {
         }
     }
     if (d.streamy) {
-        f += Field.Section(t("Transport")); s("transport", t("TRANSPORT"), if (p == "vless") FieldOptions.transport + ("xdrive" to "XDrive · Newest") else FieldOptions.transport)
+        f += Field.Section(t("Transport")); s("transport", t("TRANSPORT"), if (p == "vless") FieldOptions.transport + ("xdrive" to "XDrive") else FieldOptions.transport)
         when (d.transport) {
             "raw" -> { s("header", t("HEADER"), FieldOptions.header); if (d.header == "http") { t("hostHdr", t("HOST")); t("path", t("PATH"), ph = "/") } }
             "ws", "httpupgrade" -> { t("path", t("PATH"), ph = "/"); t("hostHdr", t("HOST"), ph = "optional") }
@@ -91,6 +100,9 @@ fun schema(d: ServerConfig, adding: Boolean): List<Field> {
 }
 
 fun ServerConfig.get(key: String): String = when (key) {
+    "warpEnabled" -> warpEnabled.toString()
+    "warpPrivate" -> warpPrivate; "warpPublic" -> warpPublic
+    "warpV4" -> warpV4; "warpV6" -> warpV6
     "driveSettings" -> driveSettings; "masqueOptions" -> masqueOptions; "remoteDNS" -> remoteDNS
     "proto" -> proto; "title" -> title; "host" -> host; "port" -> port; "secret" -> secret; "user" -> user
     "encryption" -> encryption; "flow" -> flow; "vmsec" -> vmsec; "method" -> method; "transport" -> transport
@@ -102,6 +114,9 @@ fun ServerConfig.get(key: String): String = when (key) {
 }
 
 fun ServerConfig.with(key: String, v: String): ServerConfig = when (key) {
+    "warpEnabled" -> toggleWarp(v == "true")
+    "warpPrivate" -> copy(warpPrivate = v); "warpPublic" -> copy(warpPublic = v)
+    "warpV4" -> copy(warpV4 = v); "warpV6" -> copy(warpV6 = v)
     "driveSettings" -> copy(driveSettings = v)
     "masqueOptions" -> copy(masqueOptions = v)
     "remoteDNS" -> copy(remoteDNS = v)
