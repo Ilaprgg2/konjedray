@@ -51,6 +51,9 @@ data class ServerConfig(
     val obfs: String = "",
     val obfsPass: String = "",
     val hop: String = "",
+    val driveSettings: String = "",
+    val masqueOptions: String = "",
+    val remoteDNS: String = "",
     val wgPub: String = "",
     val wgPsk: String = "",
     val wgAddr: String = "",
@@ -64,9 +67,10 @@ data class ServerConfig(
 
     private fun streamParams(): LinkedHashMap<String, String> {
         val p = LinkedHashMap<String, String>()
-        if (!streamy) return p
+        if (!streamy && proto != "masque") return p
         p["type"] = when (transport) { "raw" -> "tcp"; else -> transport }
         when (transport) {
+            "xdrive" -> p["xdriveSettings"] = driveSettings
             "raw" -> if (header == "http") {
                 p["headerType"] = "http"; if (hostHdr.isNotBlank()) p["host"] = hostHdr; if (path.isNotBlank()) p["path"] = path
             }
@@ -145,6 +149,17 @@ data class ServerConfig(
             val p = if (transport == "raw" && header == "none") emptyMap() else streamParams()
             "ss://$userInfo@${hostPort()}${query(p)}${frag()}"
         }
+        "masque" -> {
+            val p = copy(transport = "masque", sec = "tls").streamParams()
+            p.remove("type")
+            p["alpn"] = alpn.ifBlank { "h3" }
+            if (hostHdr.isNotBlank()) p["host"] = hostHdr
+            if (path.isNotBlank()) p["path"] = path
+            if (remoteDNS.isNotBlank()) p["remoteDNS"] = remoteDNS
+            if (masqueOptions.isNotBlank()) p["extra"] = masqueOptions
+            val auth = if (user.isEmpty() && secret.isEmpty()) "" else "${enc(user)}:${enc(secret)}@"
+            "masque://$auth${hostPort()}${query(p)}${frag()}"
+        }
         "hysteria2" -> {
             val p = LinkedHashMap<String, String>()
             if (sni.isNotBlank()) p["sni"] = sni
@@ -203,6 +218,7 @@ data class ServerConfig(
                 "raw" -> c.copy(header = if (p["headerType"].equals("http", true)) "http" else "none")
                 "grpc" -> c.copy(path = p["serviceName"] ?: p["path"].orEmpty(), authority = p["authority"].orEmpty(),
                     multi = p["mode"].equals("multi", true), hostHdr = "")
+                "xdrive" -> c.copy(driveSettings = (p["xdriveSettings"] ?: p["extra"]).orEmpty())
                 "xhttp" -> c.copy(xmode = p["mode"]?.ifBlank { null } ?: "auto", extra = p["extra"].orEmpty())
                 "kcp" -> c.copy(kcpHeader = p["headerType"]?.ifBlank { null } ?: "none", seed = p["seed"].orEmpty(), hostHdr = "", path = "")
                 else -> c
@@ -276,6 +292,17 @@ data class ServerConfig(
                             path = req?.get("path")?.let { (it as kotlinx.serialization.json.JsonArray).joinToString(",") { e -> e.jsonPrimitive().content } }.orEmpty())
                     } else c
                     c
+                }
+                "masque" -> {
+                    val u = LinkParser.parseUrl(l)
+                    val p = u.params
+                    val auth = u.userInfo.orEmpty()
+                    ServerConfig(proto = "masque", title = parsed.name, host = u.host, port = u.port.toString(),
+                        user = LinkParser.percentDecode(auth.substringBefore(':')),
+                        secret = LinkParser.percentDecode(auth.substringAfter(':', "")),
+                        remoteDNS = p["remoteDNS"].orEmpty(), masqueOptions = p["extra"].orEmpty())
+                        .withStream(p + ("type" to "raw"), "tls")
+                        .copy(path = p["path"] ?: LinkParser.percentDecode(u.path), alpn = p["alpn"] ?: "h3")
                 }
                 "hysteria2", "hy2" -> {
                     val u = LinkParser.parseUrl(l)

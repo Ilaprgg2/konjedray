@@ -309,7 +309,7 @@ class ScreenshotTest {
 
     /** The pictures on the GitHub page. */
     private fun readmeShot(palette: String, mode: String, n: Int) {
-        com.konjed.ray.core.Core.previewVersion = "26.11.9"
+        com.konjed.ray.core.Core.previewVersion = "26.12.22"
         val v = vm()
         if (mode != "off") {
             VpnState.status.value = Status.Connected

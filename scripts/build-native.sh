@@ -7,7 +7,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 EXT=$ROOT/ext
-XRAY_TAG=${XRAY_TAG:-v26.11.9}
+XRAY_TAG=${XRAY_TAG:-v26.12.22}
 XRAY_LEGACY_TAG=${XRAY_LEGACY_TAG:-v26.2.6}
 HEV_TAG=${HEV_TAG:-2.9.3}
 NDK=${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK (30.0.16248370)}
@@ -19,6 +19,10 @@ TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
 mkdir -p "$EXT" "$APP/libs" "$APP/src/main/jniLibs/arm64-v8a" "$APP/src/main/jniLibs/armeabi-v7a"
 clone() { [ -d "$2/.git" ] || git clone -q --depth 1 -b "$1" "${@:3}" "$2"; }
 clone "$XRAY_TAG" "$ROOT/xray" https://github.com/XTLS/Xray-core.git            # used by libkray (go.mod replace ../xray)
+if ! git -C "$ROOT/xray" describe --tags --exact-match HEAD 2>/dev/null | grep -Fxq "$XRAY_TAG"; then
+  echo "Cached xray/ does not match $XRAY_TAG. Move it aside before rebuilding." >&2
+  exit 1
+fi
 clone "$XRAY_LEGACY_TAG" "$EXT/xray-legacy" https://github.com/XTLS/Xray-core.git
 if [ ! -d "$EXT/hev/.git" ]; then
   git clone -q --depth 1 -b "$HEV_TAG" --recursive --shallow-submodules https://github.com/heiher/hev-socks5-tunnel.git "$EXT/hev"
@@ -42,7 +46,7 @@ CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 CC=$TC/armv7a-linux-androideabi26-
 echo "== libkray (Xray $XRAY_TAG) with gomobile"
 go install golang.org/x/mobile/cmd/gomobile@latest golang.org/x/mobile/cmd/gobind@latest
 cd "$ROOT/libkray"
-go get golang.org/x/mobile/bind@latest > /dev/null 2>&1 || true
+go get golang.org/x/mobile/bind@latest
 gomobile init
 gomobile bind -target=android/arm64,android/arm -androidapi 26 -javapkg com.konjed.ray.go -trimpath \
   -ldflags "-checklinkname=0 -s -w" -o "$APP/libs/libkray.aar" .

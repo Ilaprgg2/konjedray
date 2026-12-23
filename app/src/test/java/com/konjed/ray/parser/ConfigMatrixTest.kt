@@ -132,4 +132,33 @@ class ConfigMatrixTest {
         assertEquals("203.0.113.42", ip)
         assertEquals("Europe/Berlin", g.timezone); assertEquals(64500L, g.asn); assertEquals("DE", g.countryCode)
     }
+
+    @Test fun newestTransports() {
+        val masque = ServerConfig(proto = "masque", host = "edge.example.org", user = "a@b",
+            secret = "p:/?# +", path = "/connect", hostHdr = "edge.example.org", remoteDNS = "1.1.1.1, ::1",
+            masqueOptions = """{"headers":{"X-Test":"1"}}""")
+        val drive = ServerConfig(host = "example.org", secret = "b831381d-6324-4d53-ad4f-8cda48b30811",
+            transport = "xdrive", sec = "none", encryption = "mlkem768x25519plus.native.0rtt.7tZq8tc-1geoEAplJ8PEEXvj5RsBd9BQT978XY5lB08",
+            driveSettings = """{"service":"s3","remoteFolder":"konjed","s3":{"endpoint":"https://storage.example.org","bucket":"test"},"secrets":["id","test+/="]}""")
+        val dir = File("build/newest").apply { mkdirs() }
+        for ((name, cfg) in mapOf("h2" to masque.copy(alpn = "h2"), "h3" to masque, "s3" to drive,
+            "google" to drive.copy(driveSettings = """{"service":"google-drive","remoteFolder":"folder","secrets":["a","b","c"]}"""))) {
+            val link = cfg.toLink()
+            val ob = LinkParser.parseMany(link).first.single().outbound
+            val restored = ServerConfig.fromLink(link)
+            assertEquals(cfg.secret, restored.secret)
+            assertEquals(ob, LinkParser.parse(restored.toLink()).outbound)
+            val stream = ob.getValue("streamSettings").jsonObject
+            if (cfg.proto == "masque") {
+                assertEquals(name, stream.getValue("tlsSettings").jsonObject.getValue("alpn").jsonArray.single().jsonPrimitive.content)
+                assertEquals(cfg.secret, stream.getValue("masqueSettings").jsonObject.getValue("pass").jsonPrimitive.content)
+            } else assertEquals(Json.parseToJsonElement(cfg.driveSettings), stream["xdriveSettings"])
+            File(dir, "$name.json").writeText(ConfigBuilder.fullText(ob))
+        }
+        for (link in listOf(drive.copy(encryption = "").toLink(), drive.copy(sec = "reality").toLink(),
+            drive.copy(driveSettings = "invalid").toLink(), drive.toLink() + "&flow=xtls-rprx-vision",
+            "masque://example.org?security=none", "masque://example.org?alpn=http/1.1")) {
+            assertTrue(runCatching { LinkParser.parse(link) }.exceptionOrNull() is ParseException)
+        }
+    }
 }

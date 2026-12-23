@@ -3,14 +3,14 @@ name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: [beta]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-beta
   cancel-in-progress: false
 
 jobs:
@@ -68,17 +68,21 @@ jobs:
           rm -f "$RUNNER_TEMP/konjedray.jks"
           mkdir -p out
           for abi in arm64-v8a armeabi-v7a; do
-            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.0-build$BUILD_NUMBER-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.1-beta-build$BUILD_NUMBER-$abi.apk"
           done
           ls -la out
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-build.${{ github.run_number }}
-          name: Konjed Ray 1.0 (build ${{ github.run_number }})
-          make_latest: true
+          tag_name: v1.1-beta.${{ github.run_number }}
+          name: Konjed Ray 1.1 beta (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
           body: |
+            Select **Newest** for Xray 26.12.22, MASQUE and VLESS XDrive.
+
             **Which file do I need?**
             - `arm64-v8a`: almost every phone from the last ~8 years. Pick this one if you're not sure.
             - `armeabi-v7a`: older or low-end phones with a 32-bit processor.

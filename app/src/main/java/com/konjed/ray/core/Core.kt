@@ -83,7 +83,20 @@ object Core {
 
     private val outputs = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Process, ArrayDeque<String>>())
 
+    private fun legacyProblem(config: String): String? {
+        val root = runCatching { Json.parseToJsonElement(config) as? JsonObject }.getOrNull()
+        val outbounds = root?.get("outbounds") as? kotlinx.serialization.json.JsonArray ?: return null
+        for (entry in outbounds) {
+            val stream = (entry as? JsonObject)?.get("streamSettings") as? JsonObject
+            val network = (stream?.get("network") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            if (network == "masque" || network == "xdrive")
+                return "Select the Newest Xray core for MASQUE or XDrive."
+        }
+        return null
+    }
+
     private fun launch(config: String): Process {
+        legacyProblem(config)?.let { error(it) }
         val f = File.createTempFile("xray", ".json", app.cacheDir)
         f.writeText(config)
         val pb = ProcessBuilder(bin().absolutePath, "run", "-c", f.absolutePath).redirectErrorStream(true)
@@ -133,6 +146,7 @@ object Core {
     /** Checks a config with the chosen core. Returns "" when it's valid. */
     fun validate(config: String, legacy: Boolean): String {
         if (!legacy) return runCatching { Libkray.validate(config) }.getOrElse { it.message ?: "invalid" }
+        legacyProblem(config)?.let { return it }
         val f = File.createTempFile("check", ".json", app.cacheDir)
         return try {
             f.writeText(stripLog(Libkray.stripInsecure(config)))

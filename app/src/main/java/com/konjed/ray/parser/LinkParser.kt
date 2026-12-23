@@ -26,7 +26,7 @@ data class ParsedLink(
 )
 
 /**
- * Converts Xray share links (vless, vmess, trojan, ss, hysteria2, wireguard, socks, http)
+ * Converts Xray share links (vless, vmess, trojan, ss, masque, hysteria2, wireguard, socks, http)
  * into Xray-core outbound JSON, following the Xray VLESS share-link standard (XTLS/Xray-core#716).
  */
 object LinkParser {
@@ -34,7 +34,7 @@ object LinkParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     val supportedSchemes = listOf(
-        "vless", "vmess", "trojan", "ss", "hysteria2", "hy2",
+        "vless", "vmess", "trojan", "ss", "masque", "hysteria2", "hy2",
         "wireguard", "wg", "socks", "socks5", "http", "https",
     )
 
@@ -57,7 +57,7 @@ object LinkParser {
             try {
                 ok += parse(line)
             } catch (e: Exception) {
-                errors += "${line.take(40)}… → ${e.message}"
+                errors += "${line.substringBefore("://")}… → ${e.message}"
             }
         }
         return ok to errors
@@ -67,6 +67,7 @@ object LinkParser {
         val l = link.trim()
         val scheme = l.substringBefore("://").lowercase()
         val parsed = when (scheme) {
+            "masque" -> parseMasque(l)
             "vless" -> parseVless(l)
             "vmess" -> parseVmess(l)
             "trojan" -> parseTrojan(l)
@@ -186,7 +187,7 @@ object LinkParser {
      * type, security, sni, fp, alpn, pbk, sid, spx, pqv, ech, pcs, vcn, path, host,
      * mode, serviceName, authority, headerType, seed, extra, allowInsecure (or insecure).
      */
-    fun buildStream(p: Map<String, String>, address: String, defaultSecurity: String = "none"): JsonObject {
+    fun buildStream(p: Map<String, String>, address: String, defaultSecurity: String = "none", vless: Boolean = false): JsonObject {
         val network = when (val t = (p["type"] ?: "tcp").lowercase().ifBlank { "tcp" }) {
             "raw" -> "tcp"
             "splithttp" -> "xhttp"
@@ -204,6 +205,30 @@ object LinkParser {
         return buildJsonObject {
             put("network", network)
             when (network) {
+                "xdrive" -> {
+                    if (!vless || security !in listOf("none", "tls") || !p["flow"].isNullOrBlank())
+                        throw ParseException("XDrive requires VLESS without flow or REALITY")
+                    if (p["encryption"].isNullOrBlank() || p["encryption"].equals("none", true))
+                        throw ParseException("XDrive requires VLESS encryption")
+                    val drive = settingsObject(p["xdriveSettings"] ?: p["extra"], "XDrive")
+                    val service = (drive["service"] as? JsonPrimitive)?.content
+                    when (service) {
+                        "google-drive", "Google Drive", "s3" -> {
+                            if ((drive["remoteFolder"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank())
+                                throw ParseException("XDrive needs a remoteFolder")
+                            val keys = drive["secrets"] as? JsonArray
+                            val count = if (service == "s3") 2..3 else 3..3
+                            if (keys == null || keys.size !in count || keys.any { (it as? JsonPrimitive)?.contentOrNull.isNullOrBlank() })
+                                throw ParseException("Invalid XDrive secrets for $service")
+                            if (service == "s3" && drive["s3"] !is JsonObject)
+                                throw ParseException("Missing XDrive s3 settings")
+                        }
+                        "template" -> if (drive["template"] !is JsonObject)
+                            throw ParseException("Missing XDrive template")
+                        else -> throw ParseException("Choose google-drive, s3 or template in XDrive settings")
+                    }
+                    put("xdriveSettings", drive)
+                }
                 "tcp" -> {
                     if (p["headerType"].equals("http", true)) {
                         put("rawSettings", buildJsonObject {
@@ -321,7 +346,7 @@ object LinkParser {
             put("encryption", u.params["encryption"]?.ifBlank { null } ?: "none")
             u.params["flow"]?.takeIf { it.isNotBlank() }?.let { put("flow", it) }
         }
-        val stream = buildStream(u.params, u.host)
+        val stream = buildStream(u.params, u.host, vless = true)
         return ParsedLink(nameOr(u.fragment, u.host, u.port), "vless", u.host, u.port, outbound("vless", settings, stream))
     }
 
@@ -425,8 +450,52 @@ object LinkParser {
             outbound("shadowsocks", settings, buildStream(p, u.host)))
     }
 
-    // --------------------------------------------------------------- Hysteria2
+    // --------------------------------------------------------------- MASQUE
 
+    private fun settingsObject(raw: String?, label: String): JsonObject =
+        runCatching { Json.parseToJsonElement(raw.orEmpty()).jsonObject }.getOrNull()
+            ?: throw ParseException("$label settings must be a JSON object")
+
+    private fun parseMasque(link: String): ParsedLink {
+        val u = parseUrl(link)
+        val p = u.params
+        val alpn = p["alpn"].orEmpty().ifBlank { "h3" }
+        if (alpn !in listOf("h2", "h3") || (p["security"] ?: "tls") != "tls")
+            throw ParseException("MASQUE requires TLS with h2 or h3")
+        val path = p["path"] ?: percentDecode(u.path)
+        if (path.isNotEmpty() && !path.startsWith("/")) throw ParseException("MASQUE path must start with /")
+        val extra = p["extra"]?.let { settingsObject(it, "MASQUE") }
+        val opts = buildJsonObject {
+            extra?.let { options ->
+                options.forEach { (k, v) ->
+                    if (k !in listOf("headers", "warp", "xmux")) throw ParseException("Unsupported MASQUE option")
+                    put(k, v)
+                }
+            }
+            u.userInfo?.let {
+                if (extra?.containsKey("warp") == true || ':' !in it) throw ParseException("Use user:password or WARP credentials")
+                put("user", percentDecode(it.substringBefore(':')))
+                put("pass", percentDecode(it.substringAfter(':')))
+            }
+            p["host"]?.takeIf { it.isNotBlank() }?.let { put("host", it) }
+            if (path.isNotBlank()) put("path", path)
+        }
+        val settings = buildJsonObject {
+            put("address", u.host)
+            put("port", u.port)
+            csv(p["remoteDNS"]).takeIf { it.isNotEmpty() }?.let { put("remoteDNS", strArray(it)) }
+        }
+        val tls = buildStream(p + mapOf("type" to "tcp", "alpn" to alpn), u.host, "tls")
+        val stream = buildJsonObject {
+            put("network", "masque")
+            put("security", "tls")
+            put("tlsSettings", tls.getValue("tlsSettings"))
+            put("masqueSettings", opts)
+        }
+        return ParsedLink(nameOr(u.fragment, u.host, u.port), "masque", u.host, u.port, outbound("masque", settings, stream))
+    }
+
+    // --------------------------------------------------------------- Hysteria2
     private fun parseHysteria2(link: String): ParsedLink {
         val u = parseUrl(link)
         val auth = percentDecode(u.userInfo.orEmpty())

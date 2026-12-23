@@ -4,11 +4,19 @@
 
 A beautiful Xray VPN client for Android.
 
-**[Download the latest version](https://github.com/Ilaprgg2/konjedray/releases/latest)** · [Telegram](https://t.me/vpnizen)
+**[Download 1.1 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
 
 ![Konjed Ray in six of its themes](docs/screenshots.png)
 
 </div>
+
+## 1.1 beta
+
+Choose **Newest** in core settings for Xray 26.12.22. The older core remains at 26.2.6.
+
+- **MASQUE** uses TLS. Select HTTP/3 or HTTP/2, enter your endpoint and credentials, and optionally set the path, host, SNI and DNS addresses. The optional JSON field accepts `headers`, `xmux` and `warp`. Leave username and password empty when using WARP.
+- **VLESS → XDrive** requires a VLESS encryption value from the server. Paste the contents of the server-provided client `xdriveSettings` object into the JSON field. The editor accepts `s3`, `google-drive` and `template`. Use a dedicated storage account with limited access. The address and port identify the VLESS peer.
+- Konjed Ray links use `masque://user:password@host:443?alpn=h3` and VLESS links with `type=xdrive` and URL-encoded `xdriveSettings`. Other clients may use different formats. Links and QR codes contain credentials, including any storage secrets. Share privately.
 
 ## Features
 
