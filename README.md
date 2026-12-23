@@ -15,7 +15,7 @@ A beautiful Xray VPN client for Android.
 Choose **Newest** in core settings for Xray 26.12.22. The older core remains at 26.2.6.
 
 - **MASQUE** uses TLS. Select HTTP/3 or HTTP/2, enter your endpoint and credentials, and optionally set the path, host, SNI and DNS addresses. The optional JSON field accepts `headers`, `xmux` and `warp`. Leave username and password empty when using WARP.
-- **VLESS → XDrive** requires a VLESS encryption value from the server. Paste the contents of the server-provided client `xdriveSettings` object into the JSON field. The editor accepts `s3`, `google-drive` and `template`. Use a dedicated storage account with limited access. The address and port identify the VLESS peer.
+- **VLESS → XDrive** requires a VLESS encryption value from the server. Paste the contents of the server-provided client `xdriveSettings` object into the JSON field. The editor accepts `s3`, `google-drive` and `template`. Use a dedicated storage account with limited access. For S3 and Google Drive, enter the storage front address and port supplied by the operator. Xray uses them to reach storage.
 - Konjed Ray links use `masque://user:password@host:443?alpn=h3` and VLESS links with `type=xdrive` and URL-encoded `xdriveSettings`. Other clients may use different formats. Links and QR codes contain credentials, including any storage secrets. Share privately.
 
 ## Features
@@ -41,7 +41,7 @@ Needs Android 8.0 or newer.
 
 ## How it's built
 
-A new release is built automatically by GitHub Actions on every push to `main` (see `.github/workflows/build.yml`):
+A new release is built automatically by GitHub Actions as a prerelease on every push to `beta` (see `.github/workflows/build.yml`):
 
 1. `scripts/build-native.sh` builds the core: [Xray-core](https://github.com/XTLS/Xray-core) (via the Go wrapper in `libkray/` and gomobile), Xray 26.2.6 as a separate program for older servers, and [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) for the VPN tunnel.
 2. Gradle builds and signs one APK per processor type.

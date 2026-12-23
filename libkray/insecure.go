@@ -27,10 +27,9 @@ import (
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/net/cnc"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/dns"
-	"github.com/xtls/xray-core/features/outbound"
 	"github.com/xtls/xray-core/infra/conf"
 	"github.com/xtls/xray-core/transport/internet"
+	"github.com/xtls/xray-core/transport/internet/kcp"
 	"github.com/xtls/xray-core/transport/internet/tls"
 )
 
@@ -350,15 +349,12 @@ func probeCert(t target) (string, error) {
 func shakeTCP(ctx context.Context, ms *internet.MemoryStreamConfig, dest xnet.Destination, cfg *gotls.Config, fp string, h11 bool) error {
 	var conn net.Conn
 	var err error
-	switch {
-	case ms.ProtocolName == "mkcp":
+	if ms.ProtocolName == "mkcp" {
 		plain := *ms
 		plain.SecurityType, plain.SecuritySettings = "", nil
-		conn, err = internet.Dial(ctx, dest, &plain)
-	case ms.FinalMask != nil:
+		conn, err = kcp.DialKCP(ctx, dest, &plain)
+	} else {
 		conn, err = ms.FinalMask.DialTCP(ctx, dest)
-	default:
-		conn, err = internet.DialSystem(ctx, dest, ms.SocketSettings)
 	}
 	if err != nil {
 		return err
@@ -378,13 +374,7 @@ func shakeTCP(ctx context.Context, ms *internet.MemoryStreamConfig, dest xnet.De
 
 func shakeQUIC(ctx context.Context, ms *internet.MemoryStreamConfig, dest xnet.Destination, cfg *gotls.Config) error {
 	dest.Network = xnet.Network_UDP
-	var conn net.Conn
-	var err error
-	if ms.FinalMask != nil {
-		conn, err = ms.FinalMask.DialUDP(ctx, dest)
-	} else {
-		conn, err = internet.DialSystem(ctx, dest, ms.SocketSettings)
-	}
+	conn, err := ms.FinalMask.DialUDP(ctx, dest)
 	if err != nil {
 		return err
 	}
@@ -426,9 +416,7 @@ func restoreDialer() {
 	if instance == nil {
 		return
 	}
-	dc, _ := instance.GetFeature(dns.ClientType()).(dns.Client)
-	om, _ := instance.GetFeature(outbound.ManagerType()).(outbound.Manager)
-	if om != nil {
-		internet.InitSystemDialer(dc, om)
+	if instance.Outbound != nil {
+		internet.InitSystemDialer(instance.DNS, instance.Outbound)
 	}
 }
