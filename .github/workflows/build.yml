@@ -54,7 +54,7 @@ jobs:
 
       - name: Check Xray logging across temporary cores
         working-directory: libkray
-        run: go test -ldflags="-checklinkname=0" -run '^TestLiveLogger$' .
+        run: go test -mod=mod -ldflags="-checklinkname=0" -run '^TestLiveLogger$' .
 
       - name: Parser tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "*LinkParserTest*" --tests "*ConfigMatrixTest*"
