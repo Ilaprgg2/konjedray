@@ -60,10 +60,8 @@ object ConfigBuilder {
         val hijack = s.dnsLeak || s.doh
         val dnsServer = if (s.doh) "https://${if (':' in ip) "[$ip]" else ip}/dns-query" else ip
         return buildJsonObject {
-            put("log", buildJsonObject {
-                put("loglevel", "warning")
-                if (logFile != null) { put("error", logFile); put("access", "none") }
-            })
+            put("log", if (logFile == null) buildJsonObject { put("loglevel", "warning") }
+                else runtimeLog(logFile, s.logLevel))
             put("dns", buildJsonObject {
                 put("servers", str(dnsServer))
                 put("tag", "dns-module")
@@ -112,12 +110,18 @@ object ConfigBuilder {
 
     fun prettyText(o: JsonObject): String = pretty.encodeToString(JsonObject.serializer(), o)
 
+    val logLevels = listOf("none", "error", "warning", "info", "debug")
+
+    private fun runtimeLog(path: String, level: String) = buildJsonObject {
+        put("loglevel", level.takeIf { it in logLevels } ?: "warning")
+        put("error", if (level == "none") "none" else path)
+        put("access", "none")
+    }
+
     /** Replaces or adds the log file in a user-edited config before running it. */
-    fun withLog(configText: String, logFile: String): String {
+    fun withLog(configText: String, logFile: String, level: String = "warning"): String {
         val o = runCatching { Json.parseToJsonElement(configText) as JsonObject }.getOrNull() ?: return configText
-        val log = buildJsonObject {
-            put("loglevel", "warning"); put("error", logFile); put("access", "none")
-        }
+        val log = runtimeLog(logFile, level)
         return Json.encodeToString(JsonObject.serializer(), JsonObject(o + ("log" to log)))
     }
 

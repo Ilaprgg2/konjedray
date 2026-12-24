@@ -73,6 +73,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -186,11 +189,11 @@ fun KonjedDialog(onDismiss: () -> Unit) {
 
 const val GITHUB_URL = "https://github.com/Ilaprgg2/konjedray"
 
-/** The app's version name, as installed ("1.2-beta"). */
+/** The app's version name, as installed ("1.3-beta"). */
 @Composable
 internal fun appVersion(): String {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.2-beta" }
+    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.3-beta" }
 }
 
 /** Under Konjed: made with love, the version, and where to get updates. */
@@ -727,7 +730,7 @@ fun SettingsSheet(vm: AppViewModel, onDismiss: () -> Unit, onLogs: () -> Unit, o
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 22.dp).navigationBarsPadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(t("Settings"), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            OptionRow(Icons.Rounded.Terminal, p.soft, p.ink, t("Core logs"), t("Warnings and errors from Xray"),
+            OptionRow(Icons.Rounded.Terminal, p.soft, p.ink, t("Core logs"), "Xray · " + logLevelName(store.settings.logLevel),
                 trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }) { h.tap(); onLogs() }
             Text(t("Connection"), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
             OptionRow(Icons.Rounded.Apps, p.soft, p.ink, t("Apps using the VPN"), appsSummary(store.settings),
@@ -827,14 +830,27 @@ internal fun Info(k: String, v: String) {
     Row { Text(k, fontSize = 14.sp, color = p.muted, modifier = Modifier.weight(1f)); Text(v, fontSize = 14.sp) }
 }
 
+private fun logLevelName(level: String) = when (level) {
+    "none" -> t("Off")
+    "error" -> t("Error")
+    "info" -> t("Info")
+    "debug" -> t("Debug")
+    else -> t("Warning")
+}
+
 @Composable
-fun LogDialog(onDismiss: () -> Unit) {
+fun LogDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val p = LocalPalette.current
+    val store by vm.store.collectAsState()
+    val level = store.settings.logLevel
+    var picking by remember { mutableStateOf(false) }
     var log by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(level) {
+        log = ""
+        if (level == "none") return@LaunchedEffect
         while (true) {
-            log = withContext(Dispatchers.IO) { runCatching { Repository.logFile.takeIf { it.exists() }?.readText()?.takeLast(20000) }.getOrNull().orEmpty() }
-            delay(1500)
+            log = withContext(Dispatchers.IO) { Repository.logTail() }
+            delay(750)
         }
     }
     PopupCard(onDismiss) {
@@ -843,11 +859,29 @@ fun LogDialog(onDismiss: () -> Unit) {
                 Text(t("Core logs"), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
                 IconSquare(Icons.Rounded.Close, t("Close"), onDismiss)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Log level"), modifier = Modifier.weight(1f))
+                Box {
+                    TextButton(onClick = { picking = true }) {
+                        Text(logLevelName(level), color = p.ink)
+                        Icon(Icons.Rounded.ExpandMore, null, tint = p.ink)
+                    }
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        ConfigBuilder.logLevels.forEach { choice ->
+                            DropdownMenuItem(text = { Text(logLevelName(choice)) }, onClick = {
+                                picking = false
+                                vm.updateSettings { it.copy(logLevel = choice) }
+                            })
+                        }
+                    }
+                }
+            }
+            Text(t("Changing the level restarts Xray. Info and Debug may show destinations."), fontSize = 12.sp, color = p.muted)
             val scroll = rememberScrollState()
             LaunchedEffect(log) { scroll.animateScrollTo(scroll.maxValue) }
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.soft)) {
                 SelectionContainer {
-                    Text(log.ifBlank { t("Nothing logged yet. Logs appear while connected.") }, fontFamily = Mono, fontSize = 11.sp, lineHeight = 16.sp,
+                    Text(if (level == "none") t("Logging is off") else log.ifBlank { t("Nothing logged yet. Logs appear while connected.") }, fontFamily = Mono, fontSize = 11.sp, lineHeight = 16.sp,
                         color = p.ink.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(12.dp))
                 }
             }

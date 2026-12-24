@@ -137,8 +137,8 @@ class RayVpnService : VpnService() {
     /** Starts Xray for [profile] and connects the tunnel to it; on failure turns the kill switch on. */
     private fun runServer(profile: com.konjed.ray.data.Profile) {
         try {
-            Repository.logFile.writeText("")
             val settings = Repository.settings
+            Repository.logFile.writeText("")
             Core.onUnexpectedExit = { reason -> scope.launch { if (VpnState.status.value == Status.Connected) block(friendly(reason)) } }
             Core.start(Repository.runtimeConfig(profile, settings, lan = settings.shareLan), settings.legacyCore)
             if (!runCatching { TProxy.TProxyIsRunning() }.getOrDefault(false)) {
@@ -160,6 +160,9 @@ class RayVpnService : VpnService() {
 
     /** Kill switch: stop forwarding but keep the VPN up, so no traffic leaks around it. */
     private fun block(reason: String) {
+        if (Repository.settings.logLevel != "none") {
+            runCatching { Repository.logFile.appendText("[Konjed Ray] $reason\n") }
+        }
         stopStats()
         runCatching { TProxy.TProxyStopService() }
         runCatching { Core.stop() }
@@ -225,6 +228,10 @@ class RayVpnService : VpnService() {
                 sample(every / step)?.let { (up, down) ->
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - notifiedAt >= 1900) {
+                        // Xray opens this file in append mode. Bound verbose sessions
+                        // without replacing the inode held by the writer.
+                        val file = Repository.logFile
+                        if (file.length() > 2_000_000L) runCatching { file.writeText(Repository.logTail()) }
                         notifiedAt = now
                         updateNotification(name, "↑ ${formatSpeed(up)}   ↓ ${formatSpeed(down)}")
                     }

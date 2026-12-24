@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,6 +120,7 @@ private fun App(vm: AppViewModel) {
     val h = rememberHaptics()
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val updates = remember { SnackbarHostState() }
     val snackbar = remember { SnackbarHostState() }
     val status by vm.status.collectAsState()
 
@@ -141,8 +143,11 @@ private fun App(vm: AppViewModel) {
     LaunchedEffect(Unit) {
         vm.events.collect { e ->
             when (e.kind) { UiEvent.Kind.Success -> h.success(); UiEvent.Kind.Error -> h.error(); else -> {} }
-            snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(e.message, duration = SnackbarDuration.Short)
+            val host = if (e.atTop) updates else snackbar
+            launch {
+                host.currentSnackbarData?.dismiss()
+                host.showSnackbar(e.message, duration = SnackbarDuration.Short)
+            }
         }
     }
 
@@ -187,6 +192,9 @@ private fun App(vm: AppViewModel) {
                 }
             },
         ))
+        SnackbarHost(updates, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)) { data ->
+            Snackbar(data, shape = RoundedCornerShape(16.dp), containerColor = p.ink, contentColor = p.onInk, actionColor = p.accent)
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 142.dp)) { data ->
             Snackbar(data, shape = RoundedCornerShape(16.dp), containerColor = p.ink, contentColor = p.onInk, actionColor = p.accent)
         }
@@ -229,7 +237,7 @@ private fun App(vm: AppViewModel) {
     }
     jsonEdit?.let { prof -> JsonDialog(vm, prof, onDismiss = { jsonEdit = null }) { msg -> jsonEdit = null; vm.emit(msg) } }
     chainEdit?.let { ct -> ChainDialog(vm, ct.base, onDismiss = { chainEdit = null }) { msg -> chainEdit = null; vm.emit(msg) } }
-    if (showLogs) LogDialog { showLogs = false }
+    if (showLogs) LogDialog(vm) { showLogs = false }
     editing?.let { et -> EditDialog(vm, et.base, et.cfg, onDismiss = { editing = null }) { msg -> editing = null; vm.emit(msg) } }
     sharing?.let { ShareDialog(it) { sharing = null } }
 }

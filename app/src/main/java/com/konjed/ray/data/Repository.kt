@@ -60,6 +60,7 @@ data class Settings(
     val autoUpdateHours: Int = 0,
     /** Let other devices on your hotspot or Wi-Fi use the VPN by setting a proxy (SOCKS 10808 / HTTP 10809). */
     val shareLan: Boolean = false,
+    val logLevel: String = "warning",
 )
 
 @Serializable
@@ -101,6 +102,16 @@ object Repository {
     val delays: StateFlow<Map<String, Long>> = _delays.asStateFlow()
 
     val logFile: File get() = File(appContext.filesDir, "xray.log")
+
+    fun logTail(): String = runCatching {
+        java.io.RandomAccessFile(logFile, "r").use { file ->
+            val length = file.length()
+            val bytes = ByteArray(minOf(length, 20000L).toInt())
+            file.seek(length - bytes.size)
+            file.readFully(bytes)
+            bytes.decodeToString()
+        }
+    }.getOrDefault("")
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -248,7 +259,7 @@ object Repository {
 
     /** The config actually run by the core (may connect to the server, see Core.pinInsecure): with logging to our log file, adapted for Xray 26.2.6 when chosen. */
     fun runtimeConfig(p: Profile, s: Settings = settings, lan: Boolean = false): String {
-        val base = ConfigBuilder.withLog(configText(p, s), logFile.absolutePath)
+        val base = ConfigBuilder.withLog(configText(p, s), logFile.absolutePath, s.logLevel)
         // sharing over hotspot/Wi-Fi: only for the real connection, never for a test core
         val text = if (lan) ConfigBuilder.withLan(base) else base
         // the newest core does this itself; 26.2.6 is a separate program, so its config has to be ready

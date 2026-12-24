@@ -12,11 +12,14 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	xlog "github.com/xtls/xray-core/app/log"
 	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/core"
 	_ "github.com/xtls/xray-core/main/distro/all"
 )
@@ -88,13 +91,23 @@ func IsRunning() bool {
 	return instance != nil
 }
 
+// Even a disabled Xray logger replaces the process-wide handler. Temporary
+// cores must leave the VPN logger installed, including during parallel checks.
+func newTemporaryCore(cfg *core.Config) (*core.Instance, error) {
+	logType := serial.GetMessageType(&xlog.Config{})
+	cfg.App = slices.DeleteFunc(cfg.App, func(app *serial.TypedMessage) bool {
+		return app.Type == logType
+	})
+	return core.New(cfg)
+}
+
 // Validate checks a JSON config without starting it. Returns "" when valid.
 func Validate(configJSON string) string {
 	cfg, err := load(StripInsecure(configJSON))
 	if err != nil {
 		return err.Error()
 	}
-	inst, err := core.New(cfg)
+	inst, err := newTemporaryCore(cfg)
 	if err != nil {
 		return err.Error()
 	}
@@ -171,7 +184,7 @@ func MeasureDelay(configJSON string, url string) (int64, error) {
 	if err != nil {
 		return -1, err
 	}
-	inst, err := core.New(cfg)
+	inst, err := newTemporaryCore(cfg)
 	if err != nil {
 		return -1, err
 	}

@@ -26,7 +26,7 @@ android {
         targetSdk = 36
         // GitHub Actions passes its build number, so every release installs over the last one
         versionCode = 100 + (System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "1.2-beta"
+        versionName = "1.3-beta"
     }
 
     signingConfigs {

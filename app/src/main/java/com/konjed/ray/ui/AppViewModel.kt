@@ -67,7 +67,7 @@ data class Geo(
 )
 
 /** One-off events the UI turns into a toast and a vibration. */
-data class UiEvent(val message: String, val kind: Kind = Kind.Info) {
+data class UiEvent(val message: String, val kind: Kind = Kind.Info, val atTop: Boolean = false) {
     enum class Kind { Info, Success, Error }
 }
 
@@ -118,7 +118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun emit(msg: String, kind: UiEvent.Kind = UiEvent.Kind.Info) { _events.tryEmit(UiEvent(msg, kind)) }
+    fun emit(msg: String, kind: UiEvent.Kind = UiEvent.Kind.Info, atTop: Boolean = false) { _events.tryEmit(UiEvent(msg, kind, atTop)) }
 
     fun select(p: Profile) {
         if (store.value.selectedId == p.id && status.value != Status.Blocked) return
@@ -220,7 +220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pullRefresh(tab: String) {
         val sub = store.value.subs.firstOrNull { it.id == tab }
         if (sub != null) {
-            Repository.refreshSubscription(sub).onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error) }
+            Repository.refreshSubscription(sub).onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error, atTop = true) }
         } else kotlinx.coroutines.delay(450)
         testList(profilesFor(tab))
     }
@@ -249,10 +249,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh(sub: Subscription) {
         viewModelScope.launch {
-            emit(t("Updating %s…", sub.name))
+            emit(t("Updating %s…", sub.name), atTop = true)
             Repository.refreshSubscription(sub)
-                .onSuccess { emit(t("%s: %d servers", sub.name, it), UiEvent.Kind.Success) }
-                .onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error) }
+                .onSuccess { emit(t("%s: %d servers", sub.name, it), UiEvent.Kind.Success, atTop = true) }
+                .onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error, atTop = true) }
         }
     }
 

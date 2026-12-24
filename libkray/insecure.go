@@ -26,7 +26,6 @@ import (
 
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/net/cnc"
-	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf"
 	"github.com/xtls/xray-core/transport/internet"
 	"github.com/xtls/xray-core/transport/internet/kcp"
@@ -237,7 +236,7 @@ func (r *resolver) probe(t target, hop string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		inst, err := core.New(cfg)
+		inst, err := newTemporaryCore(cfg)
 		if err != nil {
 			return "", err
 		}

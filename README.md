@@ -4,11 +4,17 @@
 
 A beautiful Xray VPN client for Android.
 
-**[Download 1.2 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
+**[Download 1.3 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
 
 ![Konjed Ray in six of its themes](docs/screenshots.png)
 
 </div>
+
+## 1.3 beta
+
+Open **Settings → Core logs** to choose Off, Error, Warning (default), Info or Debug. Changing the level restarts an active core and clears the previous session. Verbose logs may include destinations. Access logging stays off.
+
+Subscription update messages now appear at the top of the screen.
 
 ## 1.2 beta
 

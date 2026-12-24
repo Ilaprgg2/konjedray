@@ -19,6 +19,20 @@ import java.io.File
  * real xray binaries ("xray run -test").
  */
 class ConfigMatrixTest {
+    @Test fun runtimeLoggingOverridesImportedPaths() {
+        val raw = """{"log":{"access":"/other","error":"/other"},"outbounds":[]}"""
+        for (level in listOf("none", "error", "warning", "info", "debug")) {
+            val text = ConfigBuilder.withLog(raw, "/private/xray.log", level)
+            val root = Json.parseToJsonElement(text).jsonObject
+            val log = root.getValue("log").jsonObject
+            assertEquals(level, log.getValue("loglevel").jsonPrimitive.content)
+            assertEquals("none", log.getValue("access").jsonPrimitive.content)
+            assertEquals(if (level == "none") "none" else "/private/xray.log", log.getValue("error").jsonPrimitive.content)
+            assertTrue(root.containsKey("outbounds"))
+        }
+        assertEquals("warning", Settings().logLevel)
+    }
+
     @Test fun usqueRoundTrip() {
         val keys = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
         val encoder = java.util.Base64.getEncoder()
