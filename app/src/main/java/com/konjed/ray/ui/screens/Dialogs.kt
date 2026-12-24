@@ -477,9 +477,9 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
                                     Text(f.label, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.4.dp))
                                 }
-                                is Field.Text -> if (f.key == "title") {
+                                is Field.Text -> if (f.key == "host") {
                                     Column {
-                                        Input(f.label, cfg.title, { cfg = cfg.copy(title = it); error = null }, placeholder = f.placeholder,
+                                        Input(f.label, cfg.host, { cfg = cfg.copy(host = it); error = null }, placeholder = f.placeholder,
                                             trailing = {
                                                 Box(Modifier.size(44.dp).clickable(enabled = !lookup) {
                                                     h.tap()
