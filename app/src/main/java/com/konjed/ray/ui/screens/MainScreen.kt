@@ -200,7 +200,7 @@ fun MainScreen(vm: AppViewModel, a: MainActions) {
         var tab by rememberSaveable { mutableStateOf(TAB_ALL) }
         if (tab != TAB_ALL && tab != TAB_MANUAL && store.subs.none { it.id == tab }) tab = TAB_ALL
         val hasManual = store.profiles.any { it.subId == null }
-        if (tab == TAB_MANUAL && !hasManual) tab = TAB_ALL
+        if (tab == TAB_MANUAL && (!hasManual || store.subs.isEmpty())) tab = TAB_ALL
         val tabs = buildList {
             add(Triple(TAB_ALL, t("All"), store.profiles.size))
             if (store.subs.isNotEmpty() && hasManual) add(Triple(TAB_MANUAL, t("Manual"), store.profiles.count { it.subId == null }))
@@ -227,7 +227,7 @@ fun MainScreen(vm: AppViewModel, a: MainActions) {
             } else {
                 LazyVerticalGrid(GridCells.Fixed(if (twoRows) 2 else 1), Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(if (size == 0) 3.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     gridItems(shown, key = { it.id }) { prof ->
                         val sel = prof.id == selectedId
                         val live = sel && status == Status.Connected && ready
@@ -236,7 +236,7 @@ fun MainScreen(vm: AppViewModel, a: MainActions) {
                         val onShare = { h.tap(); a.onShare(prof) }
                         val onEdit = { h.tap(); a.onEdit(prof) }
                         val onDelete = { a.onDelete(prof, store.profiles.indexOfFirst { it.id == prof.id }) }
-                        SwipeRow(Modifier.animateItem(), h, onJson = { a.onJson(prof) }) {
+                        SwipeRow(Modifier.animateItem(), h, onDelete = onDelete, onJson = { a.onJson(prof) }) {
                             if (twoRows) {
                                 ServerCard(prof, hops, sel, live, delays[prof.id], size, h, Modifier, onPick, onShare, onEdit,
                                     onTest = { h.tap(); vm.testOne(prof) }, onDelete = { h.heavy(); onDelete() })
@@ -485,32 +485,45 @@ private fun Stat(icon: ImageVector, iconTint: Color, label: String, value: Strin
 }
 
 @Composable
-private fun SwipeRow(modifier: Modifier, h: Haptics, onJson: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeRow(modifier: Modifier, h: Haptics, onDelete: () -> Unit, onJson: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState()
     LaunchedEffect(state.targetValue) { if (state.targetValue != SwipeToDismissBoxValue.Settled) h.threshold() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val left = if (rtl) SwipeToDismissBoxValue.StartToEnd else SwipeToDismissBoxValue.EndToStart
-    LaunchedEffect(state.currentValue) {
-        if (state.currentValue == left) {
-            h.tap()
-            onJson()
-            state.reset()
+    LaunchedEffect(state.settledValue) {
+        when (state.settledValue) {
+            SwipeToDismissBoxValue.Settled -> Unit
+            left -> {
+                h.tap()
+                onJson()
+                state.reset()
+            }
+            else -> {
+                h.heavy()
+                // Undo can reuse this item's saved state. Clear the swipe before removal.
+                state.snapTo(SwipeToDismissBoxValue.Settled)
+                onDelete()
+            }
         }
     }
-    SwipeToDismissBox(state, modifier = modifier, enableDismissFromStartToEnd = rtl, enableDismissFromEndToStart = !rtl, backgroundContent = {
-        if (state.dismissDirection != left) return@SwipeToDismissBox
-        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color(0xFF3057A4)).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (rtl) Arrangement.Start else Arrangement.End) {
-            Icon(Icons.Rounded.Code, null, tint = Color.White)
+    SwipeToDismissBox(state, modifier = modifier, backgroundContent = {
+        val direction = state.dismissDirection
+        if (direction == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
+        val deleting = direction != left
+        val start = direction == SwipeToDismissBoxValue.StartToEnd
+        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+            .background(if (deleting) Color(0xFFB32B36) else Color(0xFF3057A4)).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (start) Arrangement.Start else Arrangement.End) {
+            Icon(if (deleting) Icons.Rounded.DeleteOutline else Icons.Rounded.Code, null, tint = Color.White)
             Spacer(Modifier.width(6.dp))
-            Text(t("Edit JSON"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(if (deleting) t("Delete") else t("Edit JSON"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
         }
     }) { content() }
 }
 
 /** Row sizes for Compact / Medium / Large. */
 private data class RowSize(val height: Int, val flag: Int, val name: Float, val icon: Int, val iconBox: Int, val lines: Int)
-private val rowSizes = listOf(RowSize(54, 28, 14f, 19, 28, 1), RowSize(70, 34, 15f, 21, 30, 2), RowSize(88, 42, 16.5f, 23, 32, 3))
+private val rowSizes = listOf(RowSize(56, 28, 14f, 19, 28, 2), RowSize(70, 34, 15f, 21, 30, 2), RowSize(88, 42, 16.5f, 23, 32, 3))
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -527,11 +540,11 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
     val ctx = LocalContext.current
     val (_, rest) = splitFlag(prof.name)
     val cc = remember(prof.name, hops) { Flags.countryFor(ctx, (hops.lastOrNull() ?: prof).name) }
-    val h by animateDpAsState((z.height + (if (detail.isEmpty()) 0 else 16)).dp, tween(300, easing = FastOutSlowInEasing), label = "rowh")
+    val h by animateDpAsState(z.height.dp, tween(300, easing = FastOutSlowInEasing), label = "rowh")
     val flag by animateDpAsState(z.flag.dp, tween(300, easing = FastOutSlowInEasing), label = "rowf")
-    Row(Modifier.fillMaxWidth().height(h).clip(shape).background(bg).border(1.dp, if (selected) p.ink else p.line, shape)
+    Row(Modifier.fillMaxWidth().heightIn(min = h).clip(shape).background(bg).border(1.dp, if (selected) p.ink else p.line, shape)
         .padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onPick, onLongClick = { menu = true })
+        Row(Modifier.weight(1f).heightIn(min = h).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onPick, onLongClick = { menu = true })
             .padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(flag + 6.dp).clip(CircleShape).background(if (selected) p.accent else Color.Transparent), contentAlignment = Alignment.Center) {
@@ -539,9 +552,8 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(rest.ifBlank { prof.name }, color = fg, fontWeight = FontWeight.SemiBold, fontSize = z.name.sp, maxLines = 1,
+                    Text(rest.ifBlank { prof.name }, color = fg, fontWeight = FontWeight.SemiBold, fontSize = z.name.sp, lineHeight = (z.name + 3).sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (z.lines == 1) Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.8.sp, color = sub, maxLines = 1)
                     AnimatedVisibility(live, enter = scaleIn() + fadeIn(), exit = fadeOut()) {
                         Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, p.live, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 1.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -549,11 +561,11 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
                         }
                     }
                 }
-                if (z.lines >= 2) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, letterSpacing = 0.8.sp, color = sub)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.6.sp, color = sub, maxLines = 1)
                     if (prof.isChain) {
                         Spacer(Modifier.width(6.dp)); ChainFlags(hops, sub)
-                    } else Text(" · " + (prof.address.ifBlank { t("custom JSON") }), fontSize = 12.sp, color = sub,
+                    } else Text(" · " + (prof.address.ifBlank { t("custom JSON") }), fontSize = if (size == 0) 11.sp else 12.sp, lineHeight = 14.sp, color = sub,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 EndpointLine(detail, sub)
@@ -634,13 +646,13 @@ private fun ServerCard(prof: Profile, hops: List<Profile>, selected: Boolean, li
     val cc = remember(prof.name, hops) { Flags.countryFor(ctx, (hops.lastOrNull() ?: prof).name) }
     var menu by remember { mutableStateOf(false) }
     val detail = remember(prof) { endpointDetail(prof) }
-    val cardH by animateDpAsState((listOf(108, 128, 150)[size.coerceIn(0, 2)] + 18).dp, tween(300, easing = FastOutSlowInEasing), label = "cardh")
+    val cardH by animateDpAsState(listOf(116, 132, 150)[size.coerceIn(0, 2)].dp, tween(300, easing = FastOutSlowInEasing), label = "cardh")
     val flagSz = listOf(26, 30, 38)[size.coerceIn(0, 2)].dp
     val nameSz = listOf(13f, 14f, 15.5f)[size.coerceIn(0, 2)].sp
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().height(cardH).clip(shape).background(bg).border(1.dp, if (selected) p.ink else p.line, shape)
+        Column(Modifier.fillMaxWidth().heightIn(min = cardH).clip(shape).background(bg).border(1.dp, if (selected) p.ink else p.line, shape)
             .combinedClickable(onClick = onPick, onLongClick = { h.heavy(); menu = true })
-            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 2.dp)) {
+            .padding(start = 12.dp, end = 4.dp, top = if (size == 0) 4.dp else 6.dp, bottom = 2.dp)) {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(flagSz + 6.dp).clip(CircleShape).background(if (selected) p.accent else Color.Transparent), contentAlignment = Alignment.Center) {
                     Flag(cc, flagSz)
@@ -651,12 +663,14 @@ private fun ServerCard(prof: Profile, hops: List<Profile>, selected: Boolean, li
                     Dot(p.live, 5.dp); Text(t("ACTIVE"), color = p.live, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 } else DelayMark(delay, fg)
             }
-            Spacer(Modifier.height(8.dp))
-            Text(rest.ifBlank { prof.name }, color = fg, fontWeight = FontWeight.SemiBold, fontSize = nameSz, maxLines = 1,
+            Spacer(Modifier.height(if (size == 0) 2.dp else 4.dp))
+            Text(rest.ifBlank { prof.name }, color = fg, fontWeight = FontWeight.SemiBold, fontSize = nameSz, lineHeight = 17.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, end = 8.dp)) {
-                Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.8.sp, color = sub, maxLines = 1)
+                Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.6.sp, color = sub, maxLines = 1)
                 if (prof.isChain) { Spacer(Modifier.width(6.dp)); ChainFlags(hops, sub) }
+                else if (prof.address.isNotBlank()) Text(" · " + prof.address, fontSize = 11.sp, lineHeight = 14.sp,
+                    color = sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             EndpointLine(detail, sub)
             Spacer(Modifier.weight(1f))

@@ -199,11 +199,11 @@ fun KonjedDialog(onDismiss: () -> Unit) {
 
 const val GITHUB_URL = "https://github.com/Ilaprgg2/konjedray"
 
-/** The app's version name, as installed ("1.4-beta"). */
+/** The app's version name, as installed ("1.5-beta"). */
 @Composable
 internal fun appVersion(): String {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.3-beta" }
+    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.5-beta" }
 }
 
 /** Under Konjed: made with love, the version, and where to get updates. */
@@ -457,7 +457,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                             .background(p.bad.copy(alpha = 0.12f)).padding(10.dp))
                 }
                 LazyColumn(Modifier.weight(1f, fill = false), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(8.4.dp)) {
                     if (base?.isCustom == true) item(key = "jsonWarning") {
                         Text(t("Replaces your JSON edits"), color = p.badText, fontSize = 13.sp)
                     }
@@ -475,7 +475,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                             when (f) {
                                 is Field.Section -> Column {
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-                                    Text(f.label, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+                                    Text(f.label, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.4.dp))
                                 }
                                 is Field.Text -> if (f.key == "title") {
                                     Column {
@@ -509,7 +509,7 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                                 is Field.Select -> Dropdown(f.label, cfg.get(f.key), f.options, openKey == f.key, h,
                                     onToggle = { openKey = if (openKey == f.key) null else f.key },
                                     onPick = { cfg = cfg.with(f.key, it); openKey = null; error = null })
-                                is Field.Toggle -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                is Field.Toggle -> Column(verticalArrangement = Arrangement.spacedBy(5.6.dp)) {
                                     Toggle(f.label, cfg.get(f.key) == "true", h, f.hint) {
                                         cfg = cfg.with(f.key, (cfg.get(f.key) != "true").toString())
                                         error = null

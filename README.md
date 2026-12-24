@@ -4,11 +4,17 @@
 
 A beautiful Xray VPN client for Android.
 
-**[Download 1.4 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
+**[Download 1.5 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
 
 ![Konjed Ray in six of its themes](docs/screenshots.png)
 
 </div>
+
+## 1.5 beta
+
+Swipe right to delete a server and use Undo to restore it. Swipe left for JSON. Compact rows now include the protocol and address. The field editor uses 30% less space between fields.
+
+Long-press a subscription tab and choose Delete, then confirm removal of the subscription and its servers. Deleting the connected server or a hop in the active chain stops the VPN.
 
 ## 1.4 beta
 

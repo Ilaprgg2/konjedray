@@ -182,7 +182,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Swipe-right test of any server (uses a temporary core, works while disconnected). */
+    /** Latency test of any server (uses a temporary core, works while disconnected). */
     fun testOne(p: Profile) {
         Repository.setDelay(p.id, -2)
         viewModelScope.launch {
@@ -220,7 +220,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pullRefresh(tab: String) {
         val sub = store.value.subs.firstOrNull { it.id == tab }
         if (sub != null) {
-            Repository.refreshSubscription(sub).onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error, atTop = true) }
+            val result = Repository.refreshSubscription(sub)
+            if (store.value.subs.none { it.id == sub.id }) return
+            result.onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error, atTop = true) }
         } else kotlinx.coroutines.delay(450)
         testList(profilesFor(tab))
     }
@@ -250,8 +252,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh(sub: Subscription) {
         viewModelScope.launch {
             emit(t("Updating %s…", sub.name), atTop = true)
-            Repository.refreshSubscription(sub)
-                .onSuccess { emit(t("%s: %d servers", sub.name, it), UiEvent.Kind.Success, atTop = true) }
+            val result = Repository.refreshSubscription(sub)
+            if (store.value.subs.none { it.id == sub.id }) return@launch
+            result.onSuccess { emit(t("%s: %d servers", sub.name, it), UiEvent.Kind.Success, atTop = true) }
                 .onFailure { emit("${sub.name}: ${it.message}", UiEvent.Kind.Error, atTop = true) }
         }
     }
@@ -336,6 +339,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal fun previewCheck(c: Check) { _check.value = c }
     internal fun previewExit(e: Exit) { exitJob?.cancel(); _exit.value = e; _ready.value = e is Exit.Known || e is Exit.Failed }
 
-    fun delete(p: Profile) = Repository.delete(p.id)
+    private fun stopIfRemovingActive(ids: Set<String>) {
+        val selected = Repository.selected ?: return
+        if (selected.id !in ids && selected.chain.orEmpty().none { it in ids }) return
+        if (status.value in listOf(Status.Connected, Status.Connecting, Status.Blocked)) {
+            RayVpnService.stop(getApplication())
+        }
+        _check.value = Check.Idle
+    }
+
+    fun deleteSubscription(id: String) {
+        val ids = store.value.profiles.filter { it.subId == id }.mapTo(hashSetOf()) { it.id }
+        stopIfRemovingActive(ids)
+        Repository.deleteSubscription(id)
+    }
+
+    fun delete(p: Profile) {
+        stopIfRemovingActive(setOf(p.id))
+        Repository.delete(p.id)
+    }
     fun restore(p: Profile, index: Int) = Repository.restore(p, index)
 }

@@ -501,11 +501,11 @@ fun SubscriptionMenu(vm: AppViewModel, sub: com.konjed.ray.data.Subscription, on
     val count = store.profiles.count { it.subId == sub.id }
     var renaming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(live.name) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by remember(sub.id) { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun closeRename() { focus.clearFocus(); renaming = false }
     // going back while renaming returns to the menu instead of closing everything
-    PopupCard({ if (renaming) { closeRename(); name = live.name } else onDismiss() }) {
+    PopupCard({ if (confirmDelete) confirmDelete = false else if (renaming) { closeRename(); name = live.name } else onDismiss() }) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(p.ink), contentAlignment = Alignment.Center) {
@@ -516,28 +516,40 @@ fun SubscriptionMenu(vm: AppViewModel, sub: com.konjed.ray.data.Subscription, on
                     Text(t("%d servers", count) + " · " + updatedText(live.updatedAt), fontSize = 12.sp, color = p.muted)
                 }
             }
-            if (live.total > 0 || live.expire > 0) UsageBar(live)
-            AnimatedContent(renaming, transitionSpec = {
-                fadeIn(tween(150, delayMillis = 50)) togetherWith fadeOut(tween(80)) using SizeTransform(clip = true) { _, _ -> tween(200) }
-            }, label = "rename") { editing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { if (editing) {
-                Input(t("NAME"), name, { name = it })
+            if (confirmDelete) {
+                Text(t("Removes the subscription and its servers"), color = p.badText)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton(t("Cancel"), Modifier.weight(1f)) { h.tap(); closeRename(); name = live.name }
-                    SoftButton(t("Save"), Modifier.weight(1f), filled = true) {
-                        if (name.isBlank()) { h.error(); return@SoftButton }
-                        h.success(); com.konjed.ray.data.Repository.renameSubscription(sub.id, name); closeRename()
+                    SoftButton(t("Cancel"), Modifier.weight(1f)) { h.tap(); confirmDelete = false }
+                    SoftButton(t("Delete"), Modifier.weight(1f), filled = true) {
+                        h.heavy()
+                        vm.deleteSubscription(sub.id)
+                        onDismiss()
                     }
                 }
             } else {
-                OptionRow(Icons.Rounded.Refresh, p.soft, p.ink, t("Update"), t("Download the server list again")) { h.tap(); vm.refresh(live); onDismiss() }
-                OptionRow(Icons.Rounded.EditNote, p.soft, p.ink, t("Rename"), t("Change the tab name")) { h.tap(); renaming = true }
-                OptionRow(Icons.Rounded.IosShare, p.soft, p.ink, t("Share"), t("QR code or copy the URL")) { h.tap(); onShare() }
-                OptionRow(Icons.Rounded.DeleteOutline, p.bad.copy(alpha = 0.14f), p.badText, t("Delete"),
-                    if (confirmDelete) t("Tap again to delete it and its servers") else t("Removes the subscription and its servers")) {
-                    if (!confirmDelete) { h.threshold(); confirmDelete = true }
-                    else { h.heavy(); com.konjed.ray.data.Repository.deleteSubscription(sub.id); onDismiss() }
-                }
-            } } }
+                if (live.total > 0 || live.expire > 0) UsageBar(live)
+                AnimatedContent(renaming, transitionSpec = {
+                    fadeIn(tween(150, delayMillis = 50)) togetherWith fadeOut(tween(80)) using SizeTransform(clip = true) { _, _ -> tween(200) }
+                }, label = "rename") { editing -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { if (editing) {
+                    Input(t("NAME"), name, { name = it })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftButton(t("Cancel"), Modifier.weight(1f)) { h.tap(); closeRename(); name = live.name }
+                        SoftButton(t("Save"), Modifier.weight(1f), filled = true) {
+                            if (name.isBlank()) { h.error(); return@SoftButton }
+                            h.success(); com.konjed.ray.data.Repository.renameSubscription(sub.id, name); closeRename()
+                        }
+                    }
+                } else {
+                    OptionRow(Icons.Rounded.Refresh, p.soft, p.ink, t("Update"), t("Download the server list again")) { h.tap(); vm.refresh(live); onDismiss() }
+                    OptionRow(Icons.Rounded.EditNote, p.soft, p.ink, t("Rename"), t("Change the tab name")) { h.tap(); renaming = true }
+                    OptionRow(Icons.Rounded.IosShare, p.soft, p.ink, t("Share"), t("QR code or copy the URL")) { h.tap(); onShare() }
+                    OptionRow(Icons.Rounded.DeleteOutline, p.bad.copy(alpha = 0.14f), p.badText, t("Delete"),
+                        t("Removes the subscription and its servers")) {
+                        h.threshold()
+                        confirmDelete = true
+                    }
+                } } }
+            }
         }
     }
 }

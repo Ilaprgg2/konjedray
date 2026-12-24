@@ -88,6 +88,28 @@ data class Store(
     val rev: Int = 0,
 )
 
+internal fun Store.withoutServers(ids: Set<String>): Store {
+    val remaining = profiles.filterNot { it.id in ids }
+    // Preserve user-created chains for repair, but don't select one with a missing hop.
+    val available = remaining.mapTo(hashSetOf()) { it.id }
+    val valid = remaining.filter { profile -> profile.chain.orEmpty().all { it in available } }
+    val selected = valid.firstOrNull { it.id == selectedId } ?: valid.firstOrNull()
+    return copy(profiles = remaining, selectedId = selected?.id)
+}
+
+internal fun Store.withoutSubscription(id: String): Store {
+    val removed = profiles.filter { it.subId == id }.mapTo(hashSetOf()) { it.id }
+    return withoutServers(removed).copy(subs = subs.filterNot { it.id == id })
+}
+
+internal fun Store.restoreServer(profile: Profile, index: Int): Store {
+    if (profile.subId != null && subs.none { it.id == profile.subId }) return this
+    if (profiles.any { it.id == profile.id }) return this
+    val restored = profiles.toMutableList()
+    restored.add(index.coerceIn(0, restored.size), profile)
+    return copy(profiles = restored, selectedId = selectedId ?: profile.id)
+}
+
 /** Simple file-backed store for servers, subscriptions and settings. */
 object Repository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -198,14 +220,9 @@ object Repository {
         return newProfiles.size to errors
     }
 
-    fun delete(id: String) = mutate { s ->
-        s.copy(profiles = s.profiles.filterNot { it.id == id },
-            selectedId = if (s.selectedId == id) null else s.selectedId)
-    }
+    fun delete(id: String) = mutate { it.withoutServers(setOf(id)) }
 
-    fun restore(p: Profile, index: Int) = mutate { s ->
-        val list = s.profiles.toMutableList(); list.add(index.coerceIn(0, list.size), p); s.copy(profiles = list)
-    }
+    fun restore(p: Profile, index: Int) = mutate { it.restoreServer(p, index) }
 
     fun updateCustomConfig(id: String, config: String?) = mutate { s ->
         s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(customConfig = config) else it })
@@ -332,9 +349,7 @@ object Repository {
             if (kv.size == 2) kv[1].toDoubleOrNull()?.let { kv[0].lowercase() to it.toLong() } else null
         }.toMap()
 
-    fun deleteSubscription(id: String) = mutate { s ->
-        s.copy(subs = s.subs.filterNot { it.id == id }, profiles = s.profiles.filterNot { it.subId == id })
-    }
+    fun deleteSubscription(id: String) = mutate { it.withoutSubscription(id) }
 
     /** The servers of a fresh download; ones that were there before keep their id and your edits. */
     internal fun mergeSub(old: List<Profile>, parsed: List<ParsedLink>, subId: String): List<Profile> {
