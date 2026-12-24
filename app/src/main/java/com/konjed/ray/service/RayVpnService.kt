@@ -230,8 +230,7 @@ class RayVpnService : VpnService() {
                     if (now - notifiedAt >= 1900) {
                         // Xray opens this file in append mode. Bound verbose sessions
                         // without replacing the inode held by the writer.
-                        val file = Repository.logFile
-                        if (file.length() > 2_000_000L) runCatching { file.writeText(Repository.logTail()) }
+                        Repository.trimLog()
                         notifiedAt = now
                         updateNotification(name, "↑ ${formatSpeed(up)}   ↓ ${formatSpeed(down)}")
                     }

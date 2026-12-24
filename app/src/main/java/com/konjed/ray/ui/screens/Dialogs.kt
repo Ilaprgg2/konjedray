@@ -105,6 +105,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import java.net.InetAddress
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -189,7 +199,7 @@ fun KonjedDialog(onDismiss: () -> Unit) {
 
 const val GITHUB_URL = "https://github.com/Ilaprgg2/konjedray"
 
-/** The app's version name, as installed ("1.3-beta"). */
+/** The app's version name, as installed ("1.4-beta"). */
 @Composable
 internal fun appVersion(): String {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -301,7 +311,7 @@ fun SubscriptionDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
 
 @Composable
 internal fun Input(label: String, value: String, onChange: (String) -> Unit, mono: Boolean = false, placeholder: String = "",
-                  keyboard: KeyboardType = KeyboardType.Text) {
+                  keyboard: KeyboardType = KeyboardType.Text, trailing: (@Composable () -> Unit)? = null) {
     val p = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.muted)
@@ -313,11 +323,15 @@ internal fun Input(label: String, value: String, onChange: (String) -> Unit, mon
             keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.bg)
-                    .border(1.dp, if (focused) p.ink else p.line, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(placeholder, color = p.muted.copy(alpha = 0.7f), fontSize = 14.sp)
-                    inner()
+                Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.bg)
+                    .border(1.dp, if (focused) p.ink else p.line, RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) Text(placeholder, color = p.muted.copy(alpha = 0.7f), fontSize = 14.sp)
+                        inner()
+                    }
+                    trailing?.invoke()
                 }
             },
         )
@@ -374,6 +388,34 @@ internal fun Toggle(label: String, on: Boolean, h: Haptics, hint: String = "", o
     }
 }
 
+// Resolve locally and send only a public address, never a share link or credentials.
+private fun lookupCountry(host: String): String? = runCatching {
+    val name = host.trim().removeSurrounding("[", "]")
+    require(name.isNotEmpty() && '%' !in name)
+    val address = InetAddress.getAllByName(name).first {
+        val bytes = it.address
+        val first = bytes[0].toInt() and 255
+        !it.isAnyLocalAddress && !it.isLoopbackAddress && !it.isLinkLocalAddress &&
+            !it.isSiteLocalAddress && !it.isMulticastAddress &&
+            (if (bytes.size == 16) first in 32..63 else first in 1..223 &&
+                !(first == 100 && (bytes[1].toInt() and 255) in 64..127))
+    }
+    val ip = requireNotNull(address.hostAddress)
+    val connection = URL("https://ipwho.is/$ip").openConnection() as HttpsURLConnection
+    try {
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.instanceFollowRedirects = false
+        require(connection.responseCode == 200)
+        val data = Json.parseToJsonElement(connection.inputStream.bufferedReader().use { it.readText() }) as JsonObject
+        val code = (data["country_code"] as JsonPrimitive).content.uppercase()
+        val country = (data["country"] as JsonPrimitive).content.trim()
+        require(code.matches(Regex("[A-Z]{2}")) && country.isNotBlank() && country != "null")
+        val flag = code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+        "$flag $country"
+    } finally { connection.disconnect() }
+}.getOrNull()
+
 // ------------------------------------------------------------------ edit / add
 
 /** Edit an existing server (protocol locked) or add one manually (protocol selectable). */
@@ -387,6 +429,17 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
     var openKey by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var lookup by remember(cfg.host) { mutableStateOf(false) }
+    var country by remember(cfg.host) { mutableStateOf<String?>(null) }
+    var failed by remember(cfg.host) { mutableStateOf(false) }
+    LaunchedEffect(cfg.host, lookup) {
+        if (lookup) {
+            val host = cfg.host
+            country = withContext(Dispatchers.IO) { lookupCountry(host) }
+            failed = country == null
+            lookup = false
+        }
+    }
     val fields = schema(cfg, adding)
     val pasteboard = LocalClipboardManager.current
 
@@ -405,6 +458,9 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                 }
                 LazyColumn(Modifier.weight(1f, fill = false), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (base?.isCustom == true) item(key = "jsonWarning") {
+                        Text(t("Replaces your JSON edits"), color = p.badText, fontSize = 13.sp)
+                    }
                     if (!adding) item(key = "lock") {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.soft).padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -421,7 +477,34 @@ fun EditDialog(vm: AppViewModel, base: Profile?, initial: ServerConfig, onDismis
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
                                     Text(f.label, fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                                 }
-                                is Field.Text -> Input(f.label, cfg.get(f.key), { cfg = cfg.with(f.key, it); error = null }, f.mono, f.placeholder,
+                                is Field.Text -> if (f.key == "title") {
+                                    Column {
+                                        Input(f.label, cfg.title, { cfg = cfg.copy(title = it); error = null }, placeholder = f.placeholder,
+                                            trailing = {
+                                                Box(Modifier.size(44.dp).clickable(enabled = !lookup) {
+                                                    h.tap()
+                                                    country = null
+                                                    failed = false
+                                                    lookup = true
+                                                }, contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.Public, t("Look up country"), tint = p.ink, modifier = Modifier.size(21.dp))
+                                                }
+                                            })
+                                        when {
+                                            lookup -> Text(t("Checking…"), color = p.muted, fontSize = 13.sp)
+                                            failed -> Text(t("Could not locate this address"), color = p.badText, fontSize = 13.sp)
+                                            country != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(country.orEmpty(), modifier = Modifier.weight(1f), fontSize = 14.sp)
+                                                TextButton(onClick = {
+                                                    cfg = cfg.copy(title = country.orEmpty())
+                                                    country = null
+                                                    error = null
+                                                }) { Text(t("Use as name"), color = p.ink) }
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
+                                } else Input(f.label, cfg.get(f.key), { cfg = cfg.with(f.key, it); error = null }, f.mono, f.placeholder,
                                     if (f.number) KeyboardType.Number else KeyboardType.Text)
                                 is Field.Select -> Dropdown(f.label, cfg.get(f.key), f.options, openKey == f.key, h,
                                     onToggle = { openKey = if (openKey == f.key) null else f.key },
@@ -838,6 +921,35 @@ private fun logLevelName(level: String) = when (level) {
     else -> t("Warning")
 }
 
+private val logTags = Regex("""\[(debug|info|warning|warn|error|fatal|panic|konjed ray|\d+)]""", RegexOption.IGNORE_CASE)
+private val logTime = Regex("""^\d{4}[-/]\d\d[-/]\d\d \d\d:\d\d:\d\d(?:\.\d+)?""")
+
+internal fun colorLog(log: String, dark: Boolean) = buildAnnotatedString {
+    val colors = if (dark) listOf(0xFFC6A7FF, 0xFF80CEFF, 0xFFFFCA69, 0xFFFF8787, 0xFF79DEB6, 0xFFACB0BE)
+        else listOf(0xFF6940A8, 0xFF005E99, 0xFF885000, 0xFFB2222F, 0xFF006850, 0xFF565C66)
+    log.split('\n').forEachIndexed { index, line ->
+        if (index > 0) append('\n')
+        val start = length
+        append(line)
+        logTime.find(line)?.let { addStyle(SpanStyle(color = Color(colors[5])), start, start + it.value.length) }
+        for (match in logTags.findAll(line)) {
+            val tag = match.groupValues[1].lowercase()
+            val color = when (tag) {
+                "debug" -> 0
+                "info" -> 1
+                "warning", "warn" -> 2
+                "error", "fatal", "panic" -> 3
+                "konjed ray" -> 4
+                else -> 5
+            }
+            val from = start + match.range.first
+            val to = start + match.range.last + 1
+            if (color != 5) addStyle(SpanStyle(color = Color(colors[color])), from, start + line.length)
+            addStyle(SpanStyle(color = Color(colors[color]), fontWeight = FontWeight.Bold), from, to)
+        }
+    }
+}
+
 @Composable
 fun LogDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val p = LocalPalette.current
@@ -845,18 +957,29 @@ fun LogDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val level = store.settings.logLevel
     var picking by remember { mutableStateOf(false) }
     var log by remember { mutableStateOf("") }
-    LaunchedEffect(level) {
+    var clearing by remember { mutableStateOf(false) }
+    var clearFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(level, clearing) {
         log = ""
+        if (clearing) return@LaunchedEffect
         if (level == "none") return@LaunchedEffect
         while (true) {
             log = withContext(Dispatchers.IO) { Repository.logTail() }
             delay(750)
         }
     }
+    LaunchedEffect(clearing) {
+        if (clearing) {
+            clearFailed = !withContext(Dispatchers.IO) { Repository.clearLog() }
+            clearing = false
+        }
+    }
     PopupCard(onDismiss) {
         Column(Modifier.padding(18.dp).fillMaxHeight(0.75f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Core logs"), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
+                IconSquare(Icons.Rounded.DeleteOutline, t("Clear logs")) { clearing = true }
+                Spacer(Modifier.width(6.dp))
                 IconSquare(Icons.Rounded.Close, t("Close"), onDismiss)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -877,11 +1000,16 @@ fun LogDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 }
             }
             Text(t("Changing the level restarts Xray. Info and Debug may show destinations."), fontSize = 12.sp, color = p.muted)
+            if (clearFailed) Text(t("Could not clear logs"), color = p.badText)
+            val dark = p.soft.luminance() < 0.4f
+            val styled = remember(log, dark) { colorLog(log, dark) }
             val scroll = rememberScrollState()
             LaunchedEffect(log) { scroll.animateScrollTo(scroll.maxValue) }
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.soft)) {
                 SelectionContainer {
-                    Text(if (level == "none") t("Logging is off") else log.ifBlank { t("Nothing logged yet. Logs appear while connected.") }, fontFamily = Mono, fontSize = 11.sp, lineHeight = 16.sp,
+                    Text(if (level == "none") AnnotatedString(t("Logging is off"))
+                        else if (log.isBlank()) AnnotatedString(t("Nothing logged yet. Logs appear while connected."))
+                        else styled, fontFamily = Mono, fontSize = 11.sp, lineHeight = 16.sp,
                         color = p.ink.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(12.dp))
                 }
             }

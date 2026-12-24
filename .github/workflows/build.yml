@@ -56,8 +56,8 @@ jobs:
         working-directory: libkray
         run: go test -mod=mod -ldflags="-checklinkname=0" -run '^TestLiveLogger$' .
 
-      - name: Parser tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "*LinkParserTest*" --tests "*ConfigMatrixTest*"
+      - name: Parser and display tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "*LinkParserTest*" --tests "*ConfigMatrixTest*" --tests "*ServerDisplayTest*"
 
       - name: Build signed APKs
         env:
@@ -72,21 +72,22 @@ jobs:
           rm -f "$RUNNER_TEMP/konjedray.jks"
           mkdir -p out
           for abi in arm64-v8a armeabi-v7a; do
-            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.3-beta-build$BUILD_NUMBER-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "out/KonjedRay-1.4-beta-build$BUILD_NUMBER-$abi.apk"
           done
           ls -la out
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3-beta.${{ github.run_number }}
-          name: Konjed Ray 1.3 beta (build ${{ github.run_number }})
+          tag_name: v1.4-beta.${{ github.run_number }}
+          name: Konjed Ray 1.4 beta (build ${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: false
           body: |
-            Core logs keep working after server tests. Choose a log level in Settings → Core logs.
-            Subscription update messages now appear at the top.
+            Tap the pencil for fields, swipe left for JSON, or long-press for deletion.
+            Look up a server’s country from the name field. See ports and security in the list.
+            Core logs now have color highlighting and a clear button.
 
             **Which file do I need?**
             - `arm64-v8a`: almost every phone from the last ~8 years. Pick this one if you're not sure.

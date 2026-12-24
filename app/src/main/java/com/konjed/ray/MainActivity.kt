@@ -51,7 +51,6 @@ import com.konjed.ray.ui.screens.AddMenu
 import com.konjed.ray.ui.screens.AppsDialog
 import com.konjed.ray.ui.screens.ChainDialog
 import com.konjed.ray.ui.screens.DnsDialog
-import com.konjed.ray.ui.screens.EditMenu
 import com.konjed.ray.ui.screens.JsonDialog
 import com.konjed.ray.ui.screens.AppearanceSheet
 import com.konjed.ray.ui.screens.EditDialog
@@ -131,7 +130,6 @@ private fun App(vm: AppViewModel) {
     var showLogs by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EditTarget?>(null) }
     var sharing by remember { mutableStateOf<Profile?>(null) }
-    var editMenu by remember { mutableStateOf<Profile?>(null) }
     var jsonEdit by remember { mutableStateOf<Profile?>(null) }
     var chainEdit by remember { mutableStateOf<ChainTarget?>(null) }
     var showApps by remember { mutableStateOf(false) }
@@ -178,7 +176,15 @@ private fun App(vm: AppViewModel) {
             onAdd = { showAdd = true },
             onAppearance = { showAppearance = true },
             onSettings = { showSettings = true },
-            onEdit = { prof -> editMenu = prof },
+            onEdit = { prof ->
+                if (prof.isChain) chainEdit = ChainTarget(prof)
+                else {
+                    val cfg = Repository.editable(prof)
+                    if (cfg == null) jsonEdit = prof
+                    else editing = EditTarget(prof, cfg)
+                }
+            },
+            onJson = { jsonEdit = it },
             onSubscription = { subMenu = it },
             onLogo = { showKonjed = true },
             onShare = { sharing = it },
@@ -221,19 +227,6 @@ private fun App(vm: AppViewModel) {
     subShare?.let { s ->
         com.konjed.ray.ui.screens.ShareSheet(com.konjed.ray.ui.t("Share %s", s.name), com.konjed.ray.ui.t("Subscription URL"), s.url,
             com.konjed.ray.ui.t("Scan to add this subscription"), com.konjed.ray.ui.t("Copy URL"), s.url) { subShare = null }
-    }
-    editMenu?.let { prof ->
-        EditMenu(prof, h, onDismiss = { editMenu = null },
-            onFields = {
-                editMenu = null
-                if (prof.isChain) chainEdit = ChainTarget(prof)
-                else {
-                    val cfg = Repository.editable(prof)
-                    if (cfg == null) vm.emit(t("This server is pasted JSON, so it can only be edited as JSON"), UiEvent.Kind.Error)
-                    else editing = EditTarget(prof, cfg)
-                }
-            },
-            onJson = { editMenu = null; jsonEdit = prof })
     }
     jsonEdit?.let { prof -> JsonDialog(vm, prof, onDismiss = { jsonEdit = null }) { msg -> jsonEdit = null; vm.emit(msg) } }
     chainEdit?.let { ct -> ChainDialog(vm, ct.base, onDismiss = { chainEdit = null }) { msg -> chainEdit = null; vm.emit(msg) } }

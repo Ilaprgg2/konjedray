@@ -4,11 +4,19 @@
 
 A beautiful Xray VPN client for Android.
 
-**[Download 1.3 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
+**[Download 1.4 beta](https://github.com/konjeddev/konjedray/releases)** · [Telegram](https://t.me/vpnizen)
 
 ![Konjed Ray in six of its themes](docs/screenshots.png)
 
 </div>
+
+## 1.4 beta
+
+Tap the pencil for fields, swipe left for JSON, or long-press a server to delete it. Pasted JSON opens directly in the JSON editor. Server rows show the port and TLS or REALITY when configured.
+
+Tap the globe beside Name to resolve the address locally and send its public IP to ipwho.is over HTTPS. This shows the endpoint country, which may be a CDN location. Choose **Use as name** and save to rename the server.
+
+Core logs highlight levels, timestamps and connection IDs. The trash button clears the current log without stopping Xray.
 
 ## 1.3 beta
 

@@ -3,6 +3,11 @@ package com.konjed.ray.ui
 /** English text → Persian, Russian, Chinese. A missing entry falls back to English. */
 internal object Translations {
     private val rows = listOf(
+        arrayOf("Look up country", "یافتن کشور", "Определить страну", "查询国家"),
+        arrayOf("Could not locate this address", "کشور این آدرس پیدا نشد", "Не удалось определить страну", "无法定位此地址"),
+        arrayOf("Use as name", "استفاده به عنوان نام", "Использовать как имя", "用作名称"),
+        arrayOf("Clear logs", "پاک کردن گزارش‌ها", "Очистить журнал", "清空日志"),
+        arrayOf("Could not clear logs", "گزارش‌ها پاک نشدند", "Не удалось очистить журнал", "无法清空日志"),
         arrayOf("Share over hotspot", "اشتراک از طریق هات‌اسپات", "Раздавать через точку доступа", "通过热点共享"),
         arrayOf("Other devices on your hotspot or Wi-Fi can use this VPN by setting a proxy", "دستگاه‌های دیگر روی هات‌اسپات یا وای‌فای شما با تنظیم پروکسی می‌توانند از این VPN استفاده کنند", "Другие устройства в вашей точке доступа или Wi-Fi смогут пользоваться этим VPN через прокси", "热点或 Wi-Fi 上的其他设备设置代理后即可使用此 VPN"),
         arrayOf("Works while you're connected.", "فقط وقتی وصل هستید کار می‌کند.", "Работает, пока вы подключены.", "仅在已连接时有效。"),

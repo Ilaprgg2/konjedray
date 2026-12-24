@@ -103,6 +103,14 @@ object Repository {
 
     val logFile: File get() = File(appContext.filesDir, "xray.log")
 
+    @Synchronized
+    fun clearLog(): Boolean = runCatching { logFile.writeText("") }.isSuccess
+
+    @Synchronized
+    fun trimLog() {
+        if (logFile.length() > 2_000_000L) runCatching { logFile.writeText(logTail()) }
+    }
+
     fun logTail(): String = runCatching {
         java.io.RandomAccessFile(logFile, "r").use { file ->
             val length = file.length()

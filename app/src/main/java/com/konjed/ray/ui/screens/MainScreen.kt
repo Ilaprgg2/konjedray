@@ -82,7 +82,14 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.IosShare
@@ -160,6 +167,7 @@ data class MainActions(
     val onSubscription: (com.konjed.ray.data.Subscription) -> Unit = {},
     /** Tapping the cockatiel logo. */
     val onLogo: () -> Unit = {},
+    val onJson: (Profile) -> Unit = {},
 )
 
 @Composable
@@ -228,13 +236,13 @@ fun MainScreen(vm: AppViewModel, a: MainActions) {
                         val onShare = { h.tap(); a.onShare(prof) }
                         val onEdit = { h.tap(); a.onEdit(prof) }
                         val onDelete = { a.onDelete(prof, store.profiles.indexOfFirst { it.id == prof.id }) }
-                        if (twoRows) {
-                            ServerCard(prof, hops, sel, live, delays[prof.id], size, h, Modifier.animateItem(), onPick, onShare, onEdit,
-                                onTest = { h.tap(); vm.testOne(prof) }, onDelete = { h.heavy(); onDelete() })
-                        } else {
-                            SwipeRow(modifier = Modifier.animateItem(), h = h, onDelete = onDelete) {
+                        SwipeRow(Modifier.animateItem(), h, onJson = { a.onJson(prof) }) {
+                            if (twoRows) {
+                                ServerCard(prof, hops, sel, live, delays[prof.id], size, h, Modifier, onPick, onShare, onEdit,
+                                    onTest = { h.tap(); vm.testOne(prof) }, onDelete = { h.heavy(); onDelete() })
+                            } else {
                                 ServerRow(prof, hops, sel, live, delays[prof.id], size, prof.subId?.let { subNames[it] },
-                                    onPick = onPick, onShare = onShare, onEdit = onEdit)
+                                    onPick = onPick, onShare = onShare, onEdit = onEdit, onDelete = onDelete)
                             }
                         }
                     }
@@ -477,19 +485,25 @@ private fun Stat(icon: ImageVector, iconTint: Color, label: String, value: Strin
 }
 
 @Composable
-private fun SwipeRow(modifier: Modifier, h: Haptics, onDelete: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeRow(modifier: Modifier, h: Haptics, onJson: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState()
     LaunchedEffect(state.targetValue) { if (state.targetValue != SwipeToDismissBoxValue.Settled) h.threshold() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val left = if (rtl) SwipeToDismissBoxValue.StartToEnd else SwipeToDismissBoxValue.EndToStart
     LaunchedEffect(state.currentValue) {
-        if (state.currentValue == SwipeToDismissBoxValue.EndToStart) { h.heavy(); onDelete() }
+        if (state.currentValue == left) {
+            h.tap()
+            onJson()
+            state.reset()
+        }
     }
-    SwipeToDismissBox(state, modifier = modifier, enableDismissFromStartToEnd = false, backgroundContent = {
-        if (state.dismissDirection != SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
-        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color(0xFFD93636)).padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-            Icon(Icons.Rounded.DeleteOutline, null, tint = Color.White)
+    SwipeToDismissBox(state, modifier = modifier, enableDismissFromStartToEnd = rtl, enableDismissFromEndToStart = !rtl, backgroundContent = {
+        if (state.dismissDirection != left) return@SwipeToDismissBox
+        Row(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color(0xFF3057A4)).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (rtl) Arrangement.Start else Arrangement.End) {
+            Icon(Icons.Rounded.Code, null, tint = Color.White)
             Spacer(Modifier.width(6.dp))
-            Text(t("Delete"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(t("Edit JSON"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }) { content() }
 }
@@ -498,10 +512,13 @@ private fun SwipeRow(modifier: Modifier, h: Haptics, onDelete: () -> Unit, conte
 private data class RowSize(val height: Int, val flag: Int, val name: Float, val icon: Int, val iconBox: Int, val lines: Int)
 private val rowSizes = listOf(RowSize(54, 28, 14f, 19, 28, 1), RowSize(70, 34, 15f, 21, 30, 2), RowSize(88, 42, 16.5f, 23, 32, 3))
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, live: Boolean, delay: Long?, size: Int, subName: String?,
-                      onPick: () -> Unit, onShare: () -> Unit, onEdit: () -> Unit) {
+                      onPick: () -> Unit, onShare: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val p = LocalPalette.current
+    var menu by remember { mutableStateOf(false) }
+    val detail = remember(prof) { endpointDetail(prof) }
     val z = rowSizes[size.coerceIn(0, 2)]
     val bg by animateColorAsState(if (selected) p.ink else p.card, tween(250), label = "rowbg")
     val fg by animateColorAsState(if (selected) p.onInk else p.ink, tween(250), label = "rowfg")
@@ -510,11 +527,11 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
     val ctx = LocalContext.current
     val (_, rest) = splitFlag(prof.name)
     val cc = remember(prof.name, hops) { Flags.countryFor(ctx, (hops.lastOrNull() ?: prof).name) }
-    val h by animateDpAsState(z.height.dp, tween(300, easing = FastOutSlowInEasing), label = "rowh")
+    val h by animateDpAsState((z.height + (if (detail.isEmpty()) 0 else 16)).dp, tween(300, easing = FastOutSlowInEasing), label = "rowh")
     val flag by animateDpAsState(z.flag.dp, tween(300, easing = FastOutSlowInEasing), label = "rowf")
     Row(Modifier.fillMaxWidth().height(h).clip(shape).background(bg).border(1.dp, if (selected) p.ink else p.line, shape)
         .padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onPick)
+        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onPick, onLongClick = { menu = true })
             .padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(flag + 6.dp).clip(CircleShape).background(if (selected) p.accent else Color.Transparent), contentAlignment = Alignment.Center) {
@@ -539,6 +556,12 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
                     } else Text(" · " + (prof.address.ifBlank { t("custom JSON") }), fontSize = 12.sp, color = sub,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                EndpointLine(detail, sub)
+                DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = p.card) {
+                    DropdownMenuItem(text = { Text(t("Delete"), color = p.badText) },
+                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = p.badText) },
+                        onClick = { menu = false; onDelete() })
+                }
                 if (z.lines >= 3) Text(subName ?: t("Manual"), fontSize = 11.5.sp, color = sub.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp))
             }
@@ -552,6 +575,31 @@ private fun ServerRow(prof: Profile, hops: List<Profile>, selected: Boolean, liv
             Icon(Icons.Rounded.Edit, t("Edit %s", prof.name), tint = fg, modifier = Modifier.size(z.icon.dp))
         }
     }
+}
+
+@Composable
+private fun EndpointLine(detail: String, tint: Color) {
+    if (detail.isNotEmpty()) Text(detail, fontFamily = Mono, fontSize = 11.sp,
+        lineHeight = 14.sp, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+internal fun endpointDetail(profile: Profile): String {
+    if (profile.isChain) return ""
+    val root = runCatching { Json.parseToJsonElement(profile.customConfig ?: profile.outbound) as? JsonObject }.getOrNull()
+    val outbound = if (profile.isCustom) {
+        val entries = (root?.get("outbounds") as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+        entries.firstOrNull { (it["tag"] as? JsonPrimitive)?.content == "proxy" }
+            ?: entries.firstOrNull { (it["protocol"] as? JsonPrimitive)?.content !in listOf("freedom", "blackhole", "dns") }
+    } else root
+    val settings = outbound?.get("settings") as? JsonObject
+    val server = ((settings?.get("vnext") as? JsonArray)?.firstOrNull() as? JsonObject)
+        ?: ((settings?.get("servers") as? JsonArray)?.firstOrNull() as? JsonObject) ?: settings
+    val port = (server?.get("port") as? JsonPrimitive)?.content?.toIntOrNull()
+        ?: profile.port.takeUnless { profile.isCustom }
+    val stream = outbound?.get("streamSettings") as? JsonObject
+    val security = (stream?.get("security") as? JsonPrimitive)?.content?.uppercase()
+    return listOfNotNull(port?.takeIf { it in 1..65535 }?.toString(),
+        security?.takeIf { it == "TLS" || it == "REALITY" }).joinToString(" · ")
 }
 
 private fun protoOf(prof: Profile): String =
@@ -585,7 +633,8 @@ private fun ServerCard(prof: Profile, hops: List<Profile>, selected: Boolean, li
     val (_, rest) = splitFlag(prof.name)
     val cc = remember(prof.name, hops) { Flags.countryFor(ctx, (hops.lastOrNull() ?: prof).name) }
     var menu by remember { mutableStateOf(false) }
-    val cardH by animateDpAsState(listOf(108, 128, 150)[size.coerceIn(0, 2)].dp, tween(300, easing = FastOutSlowInEasing), label = "cardh")
+    val detail = remember(prof) { endpointDetail(prof) }
+    val cardH by animateDpAsState((listOf(108, 128, 150)[size.coerceIn(0, 2)] + 18).dp, tween(300, easing = FastOutSlowInEasing), label = "cardh")
     val flagSz = listOf(26, 30, 38)[size.coerceIn(0, 2)].dp
     val nameSz = listOf(13f, 14f, 15.5f)[size.coerceIn(0, 2)].sp
     Box(modifier) {
@@ -609,6 +658,7 @@ private fun ServerCard(prof: Profile, hops: List<Profile>, selected: Boolean, li
                 Text(protoOf(prof), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 0.8.sp, color = sub, maxLines = 1)
                 if (prof.isChain) { Spacer(Modifier.width(6.dp)); ChainFlags(hops, sub) }
             }
+            EndpointLine(detail, sub)
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (live) DelayMark(delay, fg)
